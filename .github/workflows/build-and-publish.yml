@@ -1,0 +1,183 @@
+name: Vera Watt CI/CD - Build & Publish to Stopp Store
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/**'
+  workflow_dispatch:
+    inputs:
+      custom_changelog:
+        description: 'Resumo das novidades para a Stopp Store'
+        required: false
+        default: 'Nova atualizacao com melhorias e correcoes de estabilidade.'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout VeraWatt Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Extract Version Info from build.gradle.kts
+        id: extract_version
+        run: |
+          VERSION_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | awk '{print $NF}')
+          VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed 's/.*"\(.*\)".*/\1/')
+          
+          if [ -z "$VERSION_CODE" ]; then VERSION_CODE="1"; fi
+          if [ -z "$VERSION_NAME" ]; then VERSION_NAME="0.1-Beta"; fi
+          
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "Detected Vera Watt version: $VERSION_NAME (Build $VERSION_CODE)"
+
+      - name: Build APK with Shared Keystore
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Built APK
+        id: verify_apk
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Error: APK not found at $APK_PATH"
+            exit 1
+          fi
+          
+          RELEASE_APK="app/build/outputs/apk/debug/VeraWatt-v${{ steps.extract_version.outputs.version_name }}.apk"
+          cp "$APK_PATH" "$RELEASE_APK"
+          
+          SIZE_BYTES=$(stat -c%s "$RELEASE_APK")
+          SIZE_MB=$(( (SIZE_BYTES + 1048575) / 1048576 ))
+          if [ "$SIZE_MB" -lt 1 ]; then SIZE_MB=1; fi
+          
+          echo "apk_path=$RELEASE_APK" >> $GITHUB_OUTPUT
+          echo "size_mb=$SIZE_MB" >> $GITHUB_OUTPUT
+          echo "APK generated successfully: $RELEASE_APK (${SIZE_MB} MB)"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: "VeraWatt-v${{ steps.extract_version.outputs.version_name }}-Build${{ steps.extract_version.outputs.version_code }}"
+          path: ${{ steps.verify_apk.outputs.apk_path }}
+          retention-days: 30
+
+      - name: Publish VeraWatt GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: success()
+        with:
+          tag_name: "v${{ steps.extract_version.outputs.version_name }}"
+          name: "Vera Watt v${{ steps.extract_version.outputs.version_name }}"
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+          make_latest: true
+          files: ${{ steps.verify_apk.outputs.apk_path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy to Stopp Store (When Secret Configured)
+        if: success() && secrets.STOPP_STORE_TOKEN != ''
+        env:
+          STORE_TOKEN: ${{ secrets.STOPP_STORE_TOKEN }}
+          VERSION_NAME: ${{ steps.extract_version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.extract_version.outputs.version_code }}
+          SIZE_MB: ${{ steps.verify_apk.outputs.size_mb }}
+          CUSTOM_CHANGELOG: ${{ github.event.inputs.custom_changelog }}
+        run: |
+          echo "Deploying Vera Watt v${VERSION_NAME} to Stopp-Store repository..."
+          git clone https://x-access-token:${STORE_TOKEN}@github.com/GustavoSanz/Stopp-Store.git stopp-store-repo
+          cd stopp-store-repo
+          
+          # 1. Copiar APK para assets/apks
+          mkdir -p assets/apks
+          cp "../${{ steps.verify_apk.outputs.apk_path }}" "assets/apks/VeraWatt-v${VERSION_NAME}.apk"
+          
+          # 2. Atualizar store-version.json com Python
+          python3 - <<EOF
+          import json, os
+
+          version_code = int("${VERSION_CODE}")
+          version_name = "${VERSION_NAME}"
+          size_mb = int("${SIZE_MB}")
+          changelog_input = "${CUSTOM_CHANGELOG}".strip()
+
+          with open("store-version.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          if "apps" not in data:
+              data["apps"] = {}
+
+          changelog_list = [
+              f"Compilacao automatica via GitHub Actions CI/CD.",
+              f"Versao {version_name} (Build {version_code})."
+          ]
+          if changelog_input:
+              changelog_list.insert(0, changelog_input)
+
+          data["apps"]["com.vera_watt"] = {
+              "name": "Vera Watt",
+              "version_code": version_code,
+              "version_name": version_name,
+              "apk_url": f"assets/apks/VeraWatt-v{version_name}.apk",
+              "package_name": "com.vera_watt",
+              "size_mb": size_mb,
+              "changelog": changelog_list
+          }
+
+          with open("store-version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          print(f"store-version.json updated with Vera Watt v{version_name}")
+          EOF
+
+          # 3. Atualizar verawatt.html
+          sed -i -E "s/data-target-version-code=\"[0-9]+\"/data-target-version-code=\"${VERSION_CODE}\"/g" verawatt.html
+          sed -i -E "s/data-target-version-name=\"[^\"]+\"/data-target-version-name=\"${VERSION_NAME}\"/g" verawatt.html
+          sed -i -E "s/data-apk-size=\"[0-9]+\"/data-apk-size=\"${SIZE_MB}\"/g" verawatt.html
+          sed -i -E "s/data-apk-url=\"assets\/apks\/VeraWatt-v[0-9a-zA-Z._-]+\.apk\"/data-apk-url=\"assets\/apks\/VeraWatt-v${VERSION_NAME}.apk\"/g" verawatt.html
+          sed -i -E "s/triggerAppDownload\('Vera Watt', 'assets\/apks\/VeraWatt-v[0-9a-zA-Z._-]+\.apk', [0-9]+\)/triggerAppDownload('Vera Watt', 'assets\/apks\/VeraWatt-v${VERSION_NAME}.apk', ${SIZE_MB})/g" verawatt.html
+          sed -i -E "s/VeraWatt-v[0-9a-zA-Z._-]+\.apk/VeraWatt-v${VERSION_NAME}.apk/g" verawatt.html
+          sed -i -E "s/Instalar APK \(v[0-9a-zA-Z._-]+\)/Instalar APK (v${VERSION_NAME})/g" verawatt.html
+          sed -i -E "s/<strong>v[0-9a-zA-Z._-]+<\/strong>/<strong>v${VERSION_NAME}<\/strong>/g" verawatt.html
+          sed -i -E "s/<strong>~[0-9]+ MB<\/strong>/<strong>~${SIZE_MB} MB<\/strong>/g" verawatt.html
+
+          # 4. Atualizar index.html
+          sed -i -E "s/id=\"app-card-com\.vera_watt\"([^>]+)data-target-version-code=\"[0-9]+\"/id=\"app-card-com.vera_watt\"\1data-target-version-code=\"${VERSION_CODE}\"/g" index.html
+          sed -i -E "s/id=\"app-card-com\.vera_watt\"([^>]+)data-target-version-name=\"[^\"]+\"/id=\"app-card-com.vera_watt\"\1data-target-version-name=\"${VERSION_NAME}\"/g" index.html
+          sed -i -E "s/id=\"app-card-com\.vera_watt\"([^>]+)data-apk-size=\"[0-9]+\"/id=\"app-card-com.vera_watt\"\1data-apk-size=\"${SIZE_MB}\"/g" index.html
+          sed -i -E "s/id=\"app-card-com\.vera_watt\"([^>]+)data-apk-url=\"assets\/apks\/VeraWatt-v[0-9a-zA-Z._-]+\.apk\"/id=\"app-card-com.vera_watt\"\1data-apk-url=\"assets\/apks\/VeraWatt-v${VERSION_NAME}.apk\"/g" index.html
+          sed -i -E "s/triggerAppDownload\('Vera Watt', 'assets\/apks\/VeraWatt-v[0-9a-zA-Z._-]+\.apk', [0-9]+\)/triggerAppDownload('Vera Watt', 'assets\/apks\/VeraWatt-v${VERSION_NAME}.apk', ${SIZE_MB})/g" index.html
+
+          # 5. Commit e Push para Stopp-Store
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add assets/apks/ store-version.json verawatt.html index.html
+          if git diff --staged --quiet; then
+              echo "No changes in Stopp Store to commit."
+          else
+              git commit -m "chore(release): auto-publish Vera Watt v${VERSION_NAME} (build ${VERSION_CODE})"
+              git push origin main
+              echo "Stopp Store successfully updated and pushed!"
+          fi
