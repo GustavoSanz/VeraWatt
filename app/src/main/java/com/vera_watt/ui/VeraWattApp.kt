@@ -39,6 +39,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.nothing.ketchum.Common
 import com.nothing.ketchum.Glyph
 import com.nothing.ketchum.GlyphManager
@@ -257,6 +261,18 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                 }
                             },
                             actions = {
+                                // Botão de Modo Noturno / Light (Branco) com alteração de logo
+                                IconButton(
+                                    onClick = { vm.toggleTheme(!vm.isDarkMode) },
+                                    modifier = Modifier.padding(end = 2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDark) Icons.Default.WbSunny else Icons.Default.DarkMode,
+                                        contentDescription = "Alternar Tema",
+                                        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFF4B5563),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                                 // Pill de Watts Isolada (Evita recompor a TopAppBar inteira!)
                                 LiveWattsBadge(vm = vm)
                             },
@@ -301,7 +317,46 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                     }
                 },
                 bottomBar = {
-                    // Bolha Flutuante (Bubble Dock) Otimizada e Sem Lag
+                    var showRegisterDialog by remember { mutableStateOf(false) }
+
+                    if (showRegisterDialog) {
+                        Dialog(
+                            onDismissRequest = { showRegisterDialog = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize().padding(16.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.Black
+                            ) {
+                                Box(Modifier.fillMaxSize()) {
+                                    AndroidView(
+                                        factory = { context ->
+                                            WebView(context).apply {
+                                                setBackgroundColor(android.graphics.Color.parseColor("#0f172a"))
+                                                settings.javaScriptEnabled = true
+                                                settings.domStorageEnabled = true
+                                                webViewClient = WebViewClient()
+                                                loadUrl("https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/login.php")
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    IconButton(
+                                        onClick = { showRegisterDialog = false },
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .align(Alignment.TopEnd)
+                                            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                    ) {
+                                        Text("X", color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // iPhone Glassmorphism Bubble Dock
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -310,10 +365,10 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(32.dp)),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.25f)),
-                            shadowElevation = 16.dp
+                            modifier = Modifier.clip(RoundedCornerShape(36.dp)),
+                            color = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.82f),
+                            border = BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.1f)),
+                            shadowElevation = 20.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -385,6 +440,27 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                             }
                                         }
                                     }
+                                }
+
+                                // Botão de transição para criação de conta / adesão na navbar (Estilo iPhone Glassmorphism)
+                                VerticalDivider(
+                                    modifier = Modifier.height(24.dp).padding(horizontal = 4.dp),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                )
+
+                                IconButton(
+                                    onClick = { showRegisterDialog = true },
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(PrimaryGreen.copy(alpha = 0.15f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PersonAdd,
+                                        contentDescription = "Criar Conta / Aderir",
+                                        tint = PrimaryGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -627,7 +703,7 @@ fun VeraWattAnimatedLogo(
         label = "glow"
     )
 
-    val iconRes = if (isDarkTheme) R.drawable.verawatt_ativo2_4x else R.drawable.verawatt_ativo1_4x
+    val iconRes = if (isDarkTheme) R.drawable.logo_dark else R.drawable.logo_light
 
     Box(
         modifier = modifier.size(42.dp),
@@ -690,7 +766,7 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
         progressAnim.animateTo(1f, animationSpec = tween(1600, easing = LinearOutSlowInEasing))
     }
 
-    val iconRes = if (isDarkTheme) R.drawable.verawatt_ativo2_4x else R.drawable.verawatt_ativo1_4x
+    val iconRes = if (isDarkTheme) R.drawable.logo_dark else R.drawable.logo_light
 
     Column(
         modifier = Modifier

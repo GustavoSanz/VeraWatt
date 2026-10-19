@@ -12,6 +12,10 @@ class MainActivity : FragmentActivity() {
     private val vm: VeraWattViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { VeraWattTheme { VeraWattApp(vm) } }
+        setContent { 
+            VeraWattTheme(darkTheme = vm.isDarkMode) { 
+                VeraWattApp(vm) 
+            } 
+        }
     }
 }

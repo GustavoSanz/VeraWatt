@@ -20,6 +20,12 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     var autoBiometric by mutableStateOf(prefs.getBoolean("auto_biometric", true))
     var hasCompletedOnboarding by mutableStateOf(prefs.getBoolean("has_completed_onboarding", false))
     var paymentMethod by mutableStateOf(prefs.getString("payment_method", "") ?: "")
+    var isDarkMode by mutableStateOf(prefs.getBoolean("is_dark_mode", true))
+
+    fun toggleTheme(dark: Boolean) {
+        isDarkMode = dark
+        prefs.edit().putBoolean("is_dark_mode", dark).apply()
+    }
 
     fun updatePaymentMethod(method: String) {
         paymentMethod = method
