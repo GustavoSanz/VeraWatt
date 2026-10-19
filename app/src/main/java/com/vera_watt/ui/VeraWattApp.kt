@@ -703,7 +703,7 @@ fun VeraWattAnimatedLogo(
         label = "glow"
     )
 
-    val iconRes = if (isDarkTheme) R.drawable.logo_dark else R.drawable.logo_light
+    val iconRes = if (isDarkTheme) R.drawable.verawatt_ativo2_4x else R.drawable.verawatt_ativo1_4x
 
     Box(
         modifier = modifier.size(42.dp),
@@ -766,7 +766,7 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
         progressAnim.animateTo(1f, animationSpec = tween(1600, easing = LinearOutSlowInEasing))
     }
 
-    val iconRes = if (isDarkTheme) R.drawable.logo_dark else R.drawable.logo_light
+    val iconRes = if (isDarkTheme) R.drawable.verawatt_ativo2_4x else R.drawable.verawatt_ativo1_4x
 
     Column(
         modifier = Modifier
