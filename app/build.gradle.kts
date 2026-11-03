@@ -11,8 +11,8 @@ android {
         applicationId = "com.vera_watt"
         minSdk = 33
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.6-Beta"
+        versionCode = 7
+        versionName = "0.7-Beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

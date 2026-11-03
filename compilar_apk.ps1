@@ -41,8 +41,8 @@ Write-Host "[OK] Java SDK detetado: $detectedJava" -ForegroundColor Green
 
 # 2. Ler versao do app/build.gradle.kts
 $gradleKtsPath = Join-Path $projectRoot "app\build.gradle.kts"
-$versionName = "0.6-Beta"
-$versionCode = "6"
+$versionName = "0.7-Beta"
+$versionCode = "7"
 
 if (Test-Path $gradleKtsPath) {
     $content = Get-Content -Path $gradleKtsPath -Raw
