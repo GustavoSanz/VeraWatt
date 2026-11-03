@@ -12,24 +12,24 @@ private val LightColorScheme = lightColorScheme(
     tertiary = TertiaryWarm,
     background = BackgroundLight,
     surface = SurfaceLight,
-    surfaceVariant = Color(0xFFF3F4F6),
-    onBackground = Color(0xFF111827),
-    onSurface = Color(0xFF1F2937),
-    onSurfaceVariant = Color(0xFF4B5563),
+    surfaceVariant = SurfaceVariantLight,
+    onBackground = Color(0xFF091411),
+    onSurface = Color(0xFF0D221C),
+    onSurfaceVariant = Color(0xFF3B594F),
     error = DangerRed
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryGreenDark,
+    primary = PrimaryGreen,
     onPrimary = Color.White,
     secondary = SecondaryMint,
     tertiary = TertiaryWarm,
     background = BackgroundDark,
     surface = SurfaceDark,
-    surfaceVariant = Color(0xFF2D2D2D),
-    onBackground = Color(0xFFE5E7EB),
-    onSurface = Color(0xFFF3F4F6),
-    onSurfaceVariant = Color(0xFF9CA3AF),
+    surfaceVariant = SurfaceVariantDark,
+    onBackground = Color(0xFFF0FDF4),
+    onSurface = Color(0xFFFFFFFF),
+    onSurfaceVariant = Color(0xFFA7F3D0),
     error = DangerRed
 )
 

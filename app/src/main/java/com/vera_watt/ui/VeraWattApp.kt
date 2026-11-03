@@ -39,17 +39,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.viewinterop.AndroidView
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import com.nothing.ketchum.Common
 import com.nothing.ketchum.Glyph
 import com.nothing.ketchum.GlyphManager
 import com.vera_watt.AppVersion
 import com.vera_watt.R
 import com.vera_watt.ui.screens.*
-import com.vera_watt.ui.theme.PrimaryGreen
+import com.vera_watt.ui.theme.*
 import com.vera_watt.viewmodel.VeraWattViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,7 +66,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
         }
     }
 
-    // 1. Inicialização segura do Nothing Glyph SDK sem bloquear a UI
+    // 1. Inicializacao segura do Nothing Glyph SDK sem bloquear a UI
     DisposableEffect(Unit) {
         val callback = object : GlyphManager.Callback {
             override fun onServiceConnected(p0: ComponentName?) {
@@ -112,8 +108,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
         }
     }
 
-    // 2. OTIMIZAÇÃO CRÍTICA: Só atualiza o Glyph se o nível (0, 1, 2 ou 3) mudar,
-    // e corre em Background Thread (Dispatchers.IO) para NUNCA congelar os cliques!
+    // 2. Atualizacao do Glyph em Background Thread (Dispatchers.IO)
     val glyphLevel by remember {
         derivedStateOf {
             if (!vm.isNothingMode) 0
@@ -178,21 +173,20 @@ fun VeraWattApp(vm: VeraWattViewModel) {
             val tabs = remember {
                 listOf(
                     Icons.Default.ElectricBolt to "Live",
-                    Icons.Default.Analytics to "Gráficos",
-                    Icons.Default.Eco to "Eco",
+                    Icons.Default.Analytics to "Graficos",
+                    Icons.Default.Eco to "Eco & IoT",
                     Icons.Default.Receipt to "Faturas",
                     Icons.Default.Calculate to "Simular",
-                    Icons.Default.Person to "Perfil"
+                    Icons.Default.Person to "Conta"
                 )
             }
             val pagerState = rememberPagerState(pageCount = { tabs.size })
             val coroutineScope = rememberCoroutineScope()
 
-            // Deteta automaticamente se o tema atual da App é Escuro ou Claro
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 topBar = {
                     Column(
                         modifier = Modifier
@@ -224,28 +218,34 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                         }
                                     }
                                 ) {
-                                    // LOGÓTIPO ANIMADO ADAPTATIVO (Tema Claro / Escuro)
                                     VeraWattAnimatedLogo(isDarkTheme = isDark)
 
                                     Column {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                text = if (vm.isNothingMode) "V E R A  W A T T" else "VeraWatt",
+                                                text = if (vm.isNothingMode) "V E R A  W A T T" else "Vera",
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 19.sp,
                                                 fontFamily = if (vm.isNothingMode) FontFamily(Font(R.font.dot)) else FontFamily.Default,
                                                 color = MaterialTheme.colorScheme.onBackground
                                             )
+                                            if (!vm.isNothingMode) {
+                                                Text(
+                                                    text = "Watt",
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 19.sp,
+                                                    color = SecondaryMint
+                                                )
+                                            }
                                             Spacer(Modifier.width(6.dp))
-                                            // Badge Beta elegante integrada no cabeçalho (não bloqueia cliques!)
                                             Surface(
                                                 color = PrimaryGreen.copy(alpha = 0.16f),
                                                 shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(0.5.dp, PrimaryGreen.copy(alpha = 0.5f))
+                                                border = BorderStroke(0.5.dp, SecondaryMint.copy(alpha = 0.5f))
                                             ) {
                                                 Text(
                                                     text = "BETA ${AppVersion.NAME}",
-                                                    color = PrimaryGreen,
+                                                    color = SecondaryMint,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 9.sp,
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -253,15 +253,14 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                             }
                                         }
                                         Text(
-                                            text = "Energia Renovável Inteligente",
+                                            text = "Ecossistema Renovavel Inteligente",
                                             fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                                         )
                                     }
                                 }
                             },
                             actions = {
-                                // Botão de Modo Noturno / Light (Branco) com alteração de logo
                                 IconButton(
                                     onClick = { vm.toggleTheme(!vm.isDarkMode) },
                                     modifier = Modifier.padding(end = 2.dp)
@@ -269,47 +268,45 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                     Icon(
                                         imageVector = if (isDark) Icons.Default.WbSunny else Icons.Default.DarkMode,
                                         contentDescription = "Alternar Tema",
-                                        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFF4B5563),
+                                        tint = if (isDark) TertiaryWarm else Color(0xFF0D221C),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                // Pill de Watts Isolada (Evita recompor a TopAppBar inteira!)
                                 LiveWattsBadge(vm = vm)
                             },
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                         )
 
-                        // Banner Offline com Animação Suave
                         AnimatedVisibility(
                             visible = vm.isServerOffline,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                                color = DangerRed.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                shadowElevation = 4.dp
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        Icons.Default.Warning,
+                                        Icons.Default.CloudOff,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = Color(0xFFFCA5A5),
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Servidor em Manutenção (Modo Offline)",
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
+                                        "Modo Local Ativo (Sincronizacao Offline)",
+                                        color = Color(0xFFFCA5A5),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
@@ -319,87 +316,80 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                 bottomBar = {
                     var showRegisterDialog by remember { mutableStateOf(false) }
 
+                    // Popup Nativo Glassmorphic (Abre diretamente na aba "Criar Conta" sem WebView quebrada!)
                     if (showRegisterDialog) {
-                        Dialog(
-                            onDismissRequest = { showRegisterDialog = false },
-                            properties = DialogProperties(usePlatformDefaultWidth = false)
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize().padding(16.dp),
-                                shape = RoundedCornerShape(20.dp),
-                                color = Color.Black
-                            ) {
-                                Box(Modifier.fillMaxSize()) {
-                                    AndroidView(
-                                        factory = { context ->
-                                            WebView(context).apply {
-                                                setBackgroundColor(android.graphics.Color.parseColor("#0f172a"))
-                                                settings.javaScriptEnabled = true
-                                                settings.domStorageEnabled = true
-                                                webViewClient = WebViewClient()
-                                                loadUrl("https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/login.php")
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    IconButton(
-                                        onClick = { showRegisterDialog = false },
-                                        modifier = Modifier
-                                            .padding(8.dp)
-                                            .align(Alignment.TopEnd)
-                                            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(50))
-                                    ) {
-                                        Text("X", color = Color.White, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
+                        VeraWattAuthPopupDialog(
+                            vm = vm,
+                            initialTab = 1,
+                            onDismiss = { showRegisterDialog = false }
+                        )
                     }
 
-                    // iPhone Glassmorphism Bubble Dock
+                    // Navbar Dinâmica Flutuante (Cápsula Glassmorphism com animação elástica da bolha)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(bottom = 16.dp, start = 12.dp, end = 12.dp),
+                            .padding(bottom = 14.dp, start = 10.dp, end = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(36.dp)),
-                            color = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.82f),
-                            border = BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.1f)),
-                            shadowElevation = 20.dp
+                            modifier = Modifier.clip(RoundedCornerShape(48.dp)),
+                            color = if (isDark) Color(0xFF0A1914).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (isDark) SecondaryMint.copy(alpha = 0.32f) else PrimaryGreen.copy(alpha = 0.25f)
+                            ),
+                            shadowElevation = 24.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 tabs.forEachIndexed { i, t ->
                                     val isSelected = pagerState.currentPage == i
+                                    // Animação de "teimosia da bolha" com efeito elástico suave
                                     val width by animateDpAsState(
-                                        targetValue = if (isSelected) 98.dp else 42.dp,
+                                        targetValue = if (isSelected) 96.dp else 40.dp,
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
                                             stiffness = Spring.StiffnessMediumLow
                                         ),
-                                        label = "tab_width"
+                                        label = "bubble_width"
+                                    )
+                                    val bubbleScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.03f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessLow
+                                        ),
+                                        label = "bubble_scale"
                                     )
 
                                     Box(
                                         modifier = Modifier
                                             .height(42.dp)
                                             .width(width)
-                                            .clip(RoundedCornerShape(21.dp))
+                                            .scale(bubbleScale)
+                                            .clip(RoundedCornerShape(24.dp))
                                             .background(
-                                                if (isSelected) PrimaryGreen.copy(alpha = 0.22f)
-                                                else Color.Transparent
+                                                if (isSelected) {
+                                                    Brush.horizontalGradient(
+                                                        colors = listOf(
+                                                            PrimaryGreen.copy(alpha = 0.28f),
+                                                            SecondaryMint.copy(alpha = 0.18f)
+                                                        )
+                                                    )
+                                                } else {
+                                                    Brush.horizontalGradient(
+                                                        colors = listOf(Color.Transparent, Color.Transparent)
+                                                    )
+                                                }
                                             )
                                             .clickable {
                                                 if (pagerState.currentPage != i) {
                                                     coroutineScope.launch {
-                                                        // FIX DO CONGELAMENTO: Se saltar mais de 1 aba, usa scrollToPage
-                                                        // para não obrigar o Android a carregar todos os ecrãs pelo meio!
                                                         if (abs(pagerState.currentPage - i) > 1) {
                                                             pagerState.scrollToPage(i)
                                                         } else {
@@ -418,20 +408,20 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                             Icon(
                                                 imageVector = t.first,
                                                 contentDescription = t.second,
-                                                modifier = Modifier.size(20.dp),
-                                                tint = if (isSelected) PrimaryGreen
+                                                modifier = Modifier.size(19.dp),
+                                                tint = if (isSelected) SecondaryMint
                                                 else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                             )
                                             AnimatedVisibility(
                                                 visible = isSelected,
-                                                enter = fadeIn(tween(150)) + expandHorizontally(tween(150)),
+                                                enter = fadeIn(tween(180)) + expandHorizontally(tween(180)),
                                                 exit = fadeOut(tween(100)) + shrinkHorizontally(tween(100))
                                             ) {
                                                 Row {
                                                     Spacer(Modifier.width(5.dp))
                                                     Text(
                                                         text = t.second,
-                                                        color = PrimaryGreen,
+                                                        color = if (isDark) SecondaryMint else PrimaryGreenDark,
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 1
@@ -442,24 +432,26 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                     }
                                 }
 
-                                // Botão de transição para criação de conta / adesão na navbar (Estilo iPhone Glassmorphism)
                                 VerticalDivider(
-                                    modifier = Modifier.height(24.dp).padding(horizontal = 4.dp),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .padding(horizontal = 3.dp),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
                                 )
 
+                                // Botão para abrir o Popup Glassmorphic de Criar Conta / Trocar Conta
                                 IconButton(
                                     onClick = { showRegisterDialog = true },
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(PrimaryGreen.copy(alpha = 0.15f))
+                                        .background(PrimaryGreen.copy(alpha = 0.18f))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PersonAdd,
                                         contentDescription = "Criar Conta / Aderir",
-                                        tint = PrimaryGreen,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = SecondaryMint,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -467,12 +459,58 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                     }
                 }
             ) { padding ->
+                // Fundo Dark Botanical Emerald com luz ambiente orgânica (igual ao site!)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(
+                            if (isDark) {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        BackgroundDark,
+                                        BackgroundDarkMid,
+                                        BackgroundDarkDeep
+                                    )
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        BackgroundLight,
+                                        Color(0xFFE8F5EF),
+                                        BackgroundLight
+                                    )
+                                )
+                            }
+                        )
                         .padding(top = padding.calculateTopPadding())
                 ) {
-                    // Marca d'água de fundo animada com Crossfade suave
+                    if (isDark) {
+                        Box(
+                            modifier = Modifier
+                                .size(300.dp)
+                                .offset(x = (-90).dp, y = (-40).dp)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(PrimaryGreen.copy(alpha = 0.10f), Color.Transparent)
+                                    ),
+                                    CircleShape
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(260.dp)
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 80.dp, y = 60.dp)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(CyanAccent.copy(alpha = 0.07f), Color.Transparent)
+                                    ),
+                                    CircleShape
+                                )
+                        )
+                    }
+
+                    // Marca de água subtil animada
                     Crossfade(
                         targetState = tabs[pagerState.currentPage].first,
                         animationSpec = tween(400),
@@ -483,21 +521,19 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                             imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(320.dp)
+                                .size(310.dp)
                                 .offset(y = (-30).dp)
-                                .alpha(0.035f),
-                            tint = PrimaryGreen
+                                .alpha(0.03f),
+                            tint = SecondaryMint
                         )
                     }
 
-                    // HorizontalPager otimizado com key única por página
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 0, // Evita renderizar ecrãs pesados escondidos
+                        beyondViewportPageCount = 0,
                         key = { it },
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
-                        // Animação suave de entrada de cada página
                         Box(Modifier.fillMaxSize()) {
                             when (page) {
                                 0 -> RealtimeScreen(vm)
@@ -520,8 +556,8 @@ fun VeraWattApp(vm: VeraWattViewModel) {
             Dialog(onDismissRequest = { vm.dismissUpdateDialog() }) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.3f)),
+                    color = Color(0xFF0D221C).copy(alpha = 0.96f),
+                    border = BorderStroke(1.5.dp, SecondaryMint.copy(alpha = 0.4f)),
                     shadowElevation = 24.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -533,24 +569,24 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = PrimaryGreen.copy(alpha = 0.15f),
+                            color = PrimaryGreen.copy(alpha = 0.18f),
                             modifier = Modifier.size(56.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Default.SystemUpdate,
-                                    contentDescription = "Atualização",
-                                    tint = PrimaryGreen,
+                                    contentDescription = "Atualizacao",
+                                    tint = SecondaryMint,
                                     modifier = Modifier.size(32.dp)
                                 )
                             }
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "Atualização Disponível",
+                            text = "Atualizacao Disponivel",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = Color.White
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -560,22 +596,22 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                             Text(
                                 "Instalada: v${AppVersion.NAME}",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color.White.copy(alpha = 0.7f)
                             )
-                            Text(" → ", fontSize = 12.sp, color = PrimaryGreen)
+                            Text(" -> ", fontSize = 12.sp, color = SecondaryMint)
                             Text(
                                 "Nova: v${vm.latestVersionName}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryGreen
+                                color = SecondaryMint
                             )
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = if (vm.updateMessage.isNotEmpty()) vm.updateMessage
-                            else "Existe uma nova versão disponível da VeraWatt.",
+                            else "Existe uma nova versao disponivel da VeraWatt.",
                             fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.8f),
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(24.dp))
@@ -590,9 +626,9 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                     .height(48.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                             ) {
-                                Text("Mais Tarde", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                                Text("Mais Tarde", fontSize = 13.sp, color = Color.White, maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = {
@@ -620,7 +656,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
             }
         }
 
-        // Ecrã de abertura oficial animado Vera Watt (Splash Screen)
+        // Splash Screen Animada (Dark Botanical Emerald)
         val isSystemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         AnimatedVisibility(
             visible = showSplash,
@@ -632,11 +668,6 @@ fun VeraWattApp(vm: VeraWattViewModel) {
     }
 }
 
-/**
- * Componente isolado para o contador de Watts no topo.
- * Isolar isto num @Composable próprio impede que a TopAppBar e o Pager inteiro
- * recomponham a cada 2 segundos quando os Watts mudam!
- */
 @Composable
 fun LiveWattsBadge(vm: VeraWattViewModel) {
     val infiniteTransition = rememberInfiniteTransition(label = "watts_pulse")
@@ -648,9 +679,9 @@ fun LiveWattsBadge(vm: VeraWattViewModel) {
     )
 
     Surface(
-        color = PrimaryGreen.copy(alpha = 0.14f),
+        color = PrimaryGreen.copy(alpha = 0.15f),
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, PrimaryGreen.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, SecondaryMint.copy(alpha = 0.4f)),
         modifier = Modifier.padding(end = 12.dp)
     ) {
         Row(
@@ -662,22 +693,18 @@ fun LiveWattsBadge(vm: VeraWattViewModel) {
                 modifier = Modifier
                     .size(7.dp)
                     .alpha(dotAlpha)
-                    .background(PrimaryGreen, CircleShape)
+                    .background(SecondaryMint, CircleShape)
             )
             Text(
                 text = "${vm.watts} W",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 13.sp,
-                color = PrimaryGreen
+                color = SecondaryMint
             )
         }
     }
 }
 
-/**
- * Logótipo Animado da VeraWatt com suporte automático a Tema Claro e Tema Escuro.
- * Alterna dinamicamente entre verawatt_ativo1_4x (claro) e verawatt_ativo2_4x (escuro).
- */
 @Composable
 fun VeraWattAnimatedLogo(
     isDarkTheme: Boolean,
@@ -709,7 +736,6 @@ fun VeraWattAnimatedLogo(
         modifier = modifier.size(42.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Halo luminoso verde animado atrás do logótipo
         Box(
             modifier = Modifier
                 .size(40.dp)
@@ -736,10 +762,6 @@ fun VeraWattAnimatedLogo(
     }
 }
 
-/**
- * Ecrã de Carregamento e Abertura Oficial Vera Watt (Splash Screen Animada).
- * Apresenta o logótipo oficial, animação de halo elétrico e tipografia Vera Watt.
- */
 @Composable
 fun VeraWattSplashScreen(isDarkTheme: Boolean) {
     val infiniteTransition = rememberInfiniteTransition(label = "splash_energy")
@@ -771,7 +793,17 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)),
+            .background(
+                if (isDarkTheme) {
+                    Brush.linearGradient(
+                        colors = listOf(BackgroundDark, BackgroundDarkMid, BackgroundDarkDeep)
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(BackgroundLight, Color(0xFFE2F3EC))
+                    )
+                }
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -779,7 +811,6 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
             modifier = Modifier.size(140.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Halo de energia radial verde
             Box(
                 modifier = Modifier
                     .size(130.dp)
@@ -795,7 +826,6 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
                     )
             )
 
-            // Emblema Oficial Vera Watt
             Image(
                 painter = painterResource(id = iconRes),
                 contentDescription = "VeraWatt Emblem",
@@ -808,7 +838,6 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
 
         Spacer(Modifier.height(26.dp))
 
-        // Tipografia Oficial Vera Watt 4x
         Image(
             painter = painterResource(id = R.drawable.verawatt_typography_4x),
             contentDescription = "VERAWATT",
@@ -820,28 +849,32 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
         Spacer(Modifier.height(10.dp))
 
         Text(
-            text = "Energia Renovável Inteligente",
+            text = "Energia Renovavel Inteligente",
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = (if (isDarkTheme) Color.White else Color(0xFF1E293B)).copy(alpha = 0.75f),
+            color = (if (isDarkTheme) Color.White else Color(0xFF0D221C)).copy(alpha = 0.78f),
             letterSpacing = 1.1.sp
         )
 
         Spacer(Modifier.height(48.dp))
 
-        // Barra de progresso energética
+        // Cápsula de onda energética estilo Navbar Dinâmica do Site
         Box(
             modifier = Modifier
-                .width(160.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .width(180.dp)
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp))
                 .background((if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.1f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(progressAnim.value)
-                    .background(PrimaryGreen)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(PrimaryGreen, SecondaryMint, CyanAccent)
+                        )
+                    )
             )
         }
 
@@ -851,7 +884,7 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
             text = "BETA ${AppVersion.NAME}",
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = PrimaryGreen.copy(alpha = 0.9f)
+            color = SecondaryMint
         )
     }
 }
@@ -872,7 +905,7 @@ fun LockScreen(vm: VeraWattViewModel) {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    Toast.makeText(ctx, "Autenticação falhou: $errString", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "Autenticacao falhou: $errString", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -894,7 +927,11 @@ fun LockScreen(vm: VeraWattViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(BackgroundDark, BackgroundDarkMid, BackgroundDarkDeep)
+                )
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -907,12 +944,12 @@ fun LockScreen(vm: VeraWattViewModel) {
             "App Bloqueada",
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = Color.White
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Protegido por Biometria",
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+            "Protegido por Biometria VeraWatt",
+            color = Color.White.copy(alpha = 0.7f)
         )
         Spacer(Modifier.height(48.dp))
         Button(

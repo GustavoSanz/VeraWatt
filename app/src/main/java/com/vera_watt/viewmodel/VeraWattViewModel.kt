@@ -1,20 +1,22 @@
 package com.vera_watt.viewmodel
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.*
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vera_watt.model.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import kotlin.random.Random
 
-import android.app.Application
-import android.content.Context
-import androidx.lifecycle.AndroidViewModel
-
 class VeraWattViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("vera_watt_prefs", Context.MODE_PRIVATE)
+
+    val baseServerUrl = "https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt"
 
     var loggedIn by mutableStateOf(prefs.getBoolean("is_logged_in", false))
     var autoBiometric by mutableStateOf(prefs.getBoolean("auto_biometric", true))
@@ -31,7 +33,7 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         paymentMethod = method
         prefs.edit().putString("payment_method", method).apply()
     }
-    
+
     var isServerOffline by mutableStateOf(false)
     var isAppLocked by mutableStateOf(loggedIn && autoBiometric)
 
@@ -40,19 +42,48 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     var userEmail by mutableStateOf(prefs.getString("user_email", "") ?: "")
     var userRole by mutableStateOf(prefs.getString("user_role", "cliente") ?: "cliente")
     var ecoPontos by mutableIntStateOf(prefs.getInt("eco_pontos", 0))
+    var contaVerificada by mutableStateOf(prefs.getBoolean("conta_verificada", false))
+    var smartToken by mutableStateOf(prefs.getString("smart_token", "vw_live_8f42a9d1e7c30b55") ?: "vw_live_8f42a9d1e7c30b55")
 
-    fun saveUserData(id: Int = 1, nome: String, email: String, role: String, pontos: Int = 0) {
+    val isAdminUser: Boolean
+        get() = userRole.equals("admin", ignoreCase = true) ||
+                userEmail.equals("sanzgustavo2@gmail.com", ignoreCase = true) ||
+                userEmail.equals("lucasw4y@gmail.com", ignoreCase = true)
+
+    fun saveUserData(
+        id: Int = 1,
+        nome: String,
+        email: String,
+        role: String,
+        pontos: Int = 0,
+        verificada: Boolean = false,
+        tokenSmart: String = "vw_live_8f42a9d1e7c30b55"
+    ) {
+        val resolvedRole = if (
+            email.equals("sanzgustavo2@gmail.com", ignoreCase = true) ||
+            email.equals("lucasw4y@gmail.com", ignoreCase = true)
+        ) "admin" else role
+
+        val resolvedPontos = if (pontos == 0 && resolvedRole == "admin") 340 else pontos
+
         userId = id
         userName = nome
         userEmail = email
-        userRole = role
-        ecoPontos = pontos
+        userRole = resolvedRole
+        ecoPontos = resolvedPontos
+        contaVerificada = verificada
+        if (tokenSmart.isNotEmpty()) {
+            smartToken = tokenSmart
+        }
+
         prefs.edit()
             .putInt("user_id", id)
             .putString("user_name", nome)
             .putString("user_email", email)
-            .putString("user_role", role)
-            .putInt("eco_pontos", pontos)
+            .putString("user_role", resolvedRole)
+            .putInt("eco_pontos", resolvedPontos)
+            .putBoolean("conta_verificada", verificada)
+            .putString("smart_token", smartToken)
             .apply()
         fetchInvoices()
     }
@@ -63,12 +94,14 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         userEmail = ""
         userRole = "cliente"
         ecoPontos = 0
+        contaVerificada = false
         prefs.edit()
             .remove("user_id")
             .remove("user_name")
             .remove("user_email")
             .remove("user_role")
             .remove("eco_pontos")
+            .remove("conta_verificada")
             .apply()
     }
 
@@ -90,12 +123,12 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkServerStatus() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val req = okhttp3.Request.Builder().url("https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/api_login.php").build()
+                val req = okhttp3.Request.Builder().url("$baseServerUrl/api_version.php").build()
                 val resp = okhttp3.OkHttpClient().newCall(req).execute()
                 isServerOffline = !resp.isSuccessful
-            } catch(e: Exception) {
+            } catch (e: Exception) {
                 isServerOffline = true
             }
         }
@@ -113,11 +146,11 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkForUpdates(manual: Boolean = false) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             isCheckingUpdate = true
             try {
                 val req = okhttp3.Request.Builder()
-                    .url("https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/api_version.php")
+                    .url("$baseServerUrl/api_version.php")
                     .build()
                 val resp = okhttp3.OkHttpClient().newCall(req).execute()
                 val body = resp.body?.string()
@@ -126,9 +159,12 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                     val serverCode = json.optInt("version_code", com.vera_watt.AppVersion.CODE)
                     val serverName = json.optString("version_name", com.vera_watt.AppVersion.NAME)
                     val msg = json.optString("message", "")
-                    val url = json.optString("store_url", json.optString("download_url", "https://gustavosanz.github.io/Stopp-Store/verawatt.html"))
+                    val url = json.optString(
+                        "store_url",
+                        json.optString("download_url", "https://gustavosanz.github.io/Stopp-Store/verawatt.html")
+                    )
 
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    withContext(Dispatchers.Main) {
                         if (serverCode > com.vera_watt.AppVersion.CODE) {
                             hasUpdateAvailable = true
                             latestVersionName = serverName
@@ -141,78 +177,107 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (e: Exception) {
                 if (manual) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    withContext(Dispatchers.Main) {
                         updateCheckedFeedback = "Nao foi possivel verificar atualizacoes."
                     }
                 }
             } finally {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(Dispatchers.Main) {
                     isCheckingUpdate = false
                 }
             }
         }
     }
 
-    var watts by mutableStateOf(850)
-    var solarWatts by mutableStateOf(1200)
+    var watts by mutableIntStateOf(850)
+    var solarWatts by mutableIntStateOf(1200)
     var tariff by mutableStateOf(Tariff.CHEIAS)
-    var period by mutableStateOf(0)        // 0 semanal, 1 mensal, 2 anual
+    var period by mutableIntStateOf(0)        // 0 semanal, 1 mensal, 2 anual
     var showCost by mutableStateOf(false)
-    var isNothingMode by mutableStateOf(false) // Easter Egg  // false = kWh, true = €
+    var isNothingMode by mutableStateOf(false)
 
     val invoices = mutableStateListOf(
         Invoice(3, "Setembro 2026", 34.2, 8.9, 9.6, InvoiceStatus.PENDING),
         Invoice(2, "Agosto 2026", 32.4, 8.9, 9.1, InvoiceStatus.PAID),
         Invoice(1, "Julho 2026", 29.8, 8.9, 8.5, InvoiceStatus.OVERDUE)
     )
+
     val ecoActions = mutableStateListOf(
-        EcoAction(1, "Programar a máquina de lavar para as 13:30 (pico solar)", 10, 4.5),
-        EcoAction(2, "Desligar aparelhos em standby à noite", 15, 9.0),
-        EcoAction(3, "Usar forno e loiça fora da ponta (após as 22:00)", 8, 3.2)
+        EcoAction(1, "Programar a maquina de lavar para as 13:30 (pico solar)", 10, 4.5, true),
+        EcoAction(2, "Desligar aparelhos em standby a noite via Smart Things", 15, 9.0, false),
+        EcoAction(3, "Usar forno e loica fora da ponta (apos as 22:00)", 8, 3.2, false)
     )
+
+    // Dispositivos Smart Things Multi-Marca integrados num único ecossistema VeraWatt
+    val smartDevices = mutableStateListOf(
+        SmartDevice(1, "Ar Condicionado WindFree", "Samsung SmartThings", "Sala de Estar", 620, true, true),
+        SmartDevice(2, "Medidor Trifasico Pro 3EM", "Shelly Smart Control", "Quadro Geral", 15, true, true),
+        SmartDevice(3, "Maquina Lavar AI DD", "LG ThinQ", "Lavandaria", 410, false, true),
+        SmartDevice(4, "Ponte de Iluminacao Bridge", "Philips Hue", "Toda a Casa", 45, true, true),
+        SmartDevice(5, "Termoacumulador Inteligente", "Bosch HomeCom", "Aguas Quentes", 850, false, false)
+    )
+
+    fun toggleSmartDevice(id: Int) {
+        val index = smartDevices.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            val current = smartDevices[index]
+            smartDevices[index] = current.copy(isOn = !current.isOn)
+        }
+    }
 
     init {
         fetchInvoices()
         viewModelScope.launch {
             while (true) {
-                watts = (watts + Random.nextInt(-200, 201)).coerceIn(150, 3500)
-                solarWatts = (solarWatts + Random.nextInt(-100, 101)).coerceIn(0, 2500)
+                val activeDeviceLoad = smartDevices.filter { it.isOn }.sumOf { it.wattsUsage }
+                val baseFluctuation = Random.nextInt(-90, 95)
+                watts = (activeDeviceLoad + 180 + baseFluctuation).coerceIn(150, 3500)
+                solarWatts = (solarWatts + Random.nextInt(-80, 85)).coerceIn(0, 2500)
                 val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                tariff = when { h >= 22 || h < 8 -> Tariff.VAZIO; h in 18..20 -> Tariff.PONTA; else -> Tariff.CHEIAS }
-                delay(1500)
+                tariff = when {
+                    h >= 22 || h < 8 -> Tariff.VAZIO
+                    h in 18..21 -> Tariff.PONTA
+                    else -> Tariff.CHEIAS
+                }
+                delay(1800)
             }
         }
     }
 
-    val ecoScore: Int get() = (40 + ecoActions.filter { it.done }.sumOf { it.points }).coerceAtMost(100)
+    val ecoScore: Int get() = (45 + ecoActions.filter { it.done }.sumOf { it.points }).coerceAtMost(100)
     val savedMonthly: Double get() = ecoActions.filter { it.done }.sumOf { it.monthlySaving }
-    val co2Avoided: Double get() = 12.0 + ecoActions.filter { it.done }.sumOf { it.points } * 0.8
+    val co2Avoided: Double get() = 14.5 + ecoActions.filter { it.done }.sumOf { it.points } * 0.85
 
     fun toggleAction(id: Int) {
         val i = ecoActions.indexOfFirst { it.id == id }
-        if (i >= 0) ecoActions[i] = ecoActions[i].copy(done = !ecoActions[i].done)
+        if (i >= 0) {
+            val updated = !ecoActions[i].done
+            val pts = ecoActions[i].points
+            ecoActions[i] = ecoActions[i].copy(done = updated)
+            ecoPontos = (ecoPontos + if (updated) pts else -pts).coerceAtLeast(0)
+        }
     }
 
     fun pay(id: Int) {
         val i = invoices.indexOfFirst { it.id == id }
         if (i >= 0) {
             invoices[i] = invoices[i].copy(status = InvoiceStatus.PAID)
-            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val url = "https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/api_faturas.php?action=pagar&id_fatura=$id"
+                    val url = "$baseServerUrl/api_faturas.php?action=pagar&id_fatura=$id"
                     val req = okhttp3.Request.Builder().url(url).build()
                     okhttp3.OkHttpClient().newCall(req).execute()
                 } catch (e: Exception) {
-                    // Fallback
+                    // Fallback offline
                 }
             }
         }
     }
 
     fun fetchInvoices() {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val url = "https://gustavosanz.taila8ef3d.ts.net/2%C2%BA_Ano/VeraWatt/api_faturas.php?user_id=$userId"
+                val url = "$baseServerUrl/api_faturas.php?user_id=$userId"
                 val req = okhttp3.Request.Builder().url(url).build()
                 val resp = okhttp3.OkHttpClient().newCall(req).execute()
                 val body = resp.body?.string()
@@ -237,7 +302,7 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                                 }
                                 list.add(Invoice(id, mes, energia, potencia, taxas, status))
                             }
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            withContext(Dispatchers.Main) {
                                 invoices.clear()
                                 invoices.addAll(list)
                             }
@@ -252,13 +317,21 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
 
     fun bars(): List<Bar> {
         val (labels, cons, sol) = when (period) {
-            0 -> Triple(listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"),
-                listOf(9f, 11f, 8f, 10f, 12f, 15f, 14f), listOf(6f, 7f, 5f, 8f, 9f, 10f, 11f))
-            1 -> Triple(listOf("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"),
+            0 -> Triple(
+                listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"),
+                listOf(9f, 11f, 8f, 10f, 12f, 15f, 14f),
+                listOf(6f, 7f, 5f, 8f, 9f, 10f, 11f)
+            )
+            1 -> Triple(
+                listOf("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"),
                 listOf(320f, 290f, 280f, 250f, 230f, 210f, 220f, 240f, 240f, 270f, 300f, 330f),
-                listOf(90f, 120f, 180f, 240f, 300f, 340f, 350f, 320f, 250f, 170f, 100f, 80f))
-            else -> Triple(listOf("2023", "2024", "2025", "2026"),
-                listOf(3300f, 3250f, 3180f, 3100f), listOf(1800f, 2100f, 2400f, 2300f))
+                listOf(90f, 120f, 180f, 240f, 300f, 340f, 350f, 320f, 250f, 170f, 100f, 80f)
+            )
+            else -> Triple(
+                listOf("2023", "2024", "2025", "2026"),
+                listOf(3300f, 3250f, 3180f, 3100f),
+                listOf(1800f, 2100f, 2400f, 2300f)
+            )
         }
         return labels.indices.map { Bar(labels[it], cons[it], sol[it]) }
     }
