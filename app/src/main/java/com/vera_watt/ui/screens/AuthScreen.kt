@@ -125,7 +125,7 @@ fun AuthScreen(
                 )
             }
             Text(
-                text = "Energia Renovavel • Ecossistema Inteligente",
+                text = "Plataforma CleanTech • Gestão & Parceiros Solares",
                 fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.65f),
                 modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)
@@ -297,11 +297,11 @@ fun GlassAuthCard(
             val titulo = when (activeTab) {
                 1 -> "Criar Nova Conta"
                 2 -> "Recuperar Palavra-passe"
-                else -> "Aceder a VeraWatt"
+                else -> "Aceder à VeraWatt"
             }
             val subtitulo = when (activeTab) {
-                1 -> "Junta-te a rede sustentavel VeraWatt e recebe notificacoes no teu e-mail."
-                2 -> "Introduz o teu e-mail associado a conta VeraWatt para receberes o link de redefinicao."
+                1 -> "Junta-te à rede sustentável VeraWatt e recebe notificações no teu e-mail."
+                2 -> "Introduz o teu e-mail associado à conta VeraWatt para receberes o link de redefinição."
                 else -> "Gere a tua energia, dispositivos Smart Things e faturas."
             }
 
@@ -532,7 +532,10 @@ fun GlassAuthCard(
 
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        if (respText != null) {
+                                        if (resp.code == 423) {
+                                            vm.activateKaliLockFromBody(respText)
+                                            mensagemErro = "BLOQUEADO POR KALI // Serviço selado."
+                                        } else if (respText != null) {
                                             val json = JSONObject(respText)
                                             if (json.optBoolean("sucesso", false)) {
                                                 val u = json.optJSONObject("utilizador")
@@ -542,6 +545,14 @@ fun GlassAuthCard(
                                                 val pts = u?.optInt("eco_pontos", 0) ?: 0
                                                 val verif = u?.optBoolean("conta_verificada", false) ?: false
                                                 val sToken = u?.optString("smart_token", "") ?: ""
+                                                val nifStr = u?.optString("nif", "") ?: ""
+                                                val cEmp = u?.optString("contrato_empresa", "") ?: ""
+                                                val cTar = u?.optString("contrato_tarifa", "") ?: ""
+                                                val cTp = u?.optString("contrato_tipo", "") ?: ""
+                                                val cKwh = u?.optString("contrato_preco_kwh", "") ?: ""
+                                                val cDia = u?.optString("contrato_potencia_dia", "") ?: ""
+                                                val cFidel = u?.optInt("contrato_fidelizacao_meses", 0) ?: 0
+                                                val cFim = u?.optString("contrato_data_fim", "") ?: ""
 
                                                 vm.saveUserData(
                                                     id = id,
@@ -550,22 +561,31 @@ fun GlassAuthCard(
                                                     role = role,
                                                     pontos = pts,
                                                     verificada = verif,
-                                                    tokenSmart = sToken
+                                                    tokenSmart = sToken,
+                                                    nif = nifStr,
+                                                    contratoEmp = cEmp,
+                                                    contratoTar = cTar,
+                                                    contratoTp = cTp,
+                                                    contratoKwh = cKwh,
+                                                    contratoDia = cDia,
+                                                    contratoFidel = cFidel,
+                                                    contratoFim = cFim
                                                 )
                                                 vm.saveLoginSession(true)
                                                 Toast.makeText(ctx, "Bem-vindo, $nomeUser!", Toast.LENGTH_SHORT).show()
                                                 onSuccess()
                                             } else {
-                                                mensagemErro = json.optString("erro", "Credenciais invalidas.")
+                                                mensagemErro = json.optString("erro", "Credenciais inválidas.")
                                             }
                                         } else {
                                             mensagemErro = "Sem resposta do servidor."
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    vm.checkA51SecurityStatus()
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        mensagemErro = "Servidor inacessivel. Verifique o XAMPP/Tailscale ou use o Modo Demonstracao."
+                                        mensagemErro = "BinaOS inacessível. Em Modo Rigoroso Kali A51 é obrigatório estar ligado ao servidor."
                                     }
                                 }
                             }
@@ -574,7 +594,7 @@ fun GlassAuthCard(
                         1 -> {
                             // REGISTO NATIVO
                             if (nome.isBlank() || email.isBlank() || password.isBlank()) {
-                                mensagemErro = "Preencha todos os campos obrigatorios."
+                                mensagemErro = "Preencha todos os campos obrigatórios."
                                 return@Button
                             }
                             if (password.length < 6) {
@@ -582,7 +602,7 @@ fun GlassAuthCard(
                                 return@Button
                             }
                             if (password != confirmPassword) {
-                                mensagemErro = "A confirmacao da palavra-passe nao coincide."
+                                mensagemErro = "A confirmação da palavra-passe não coincide."
                                 return@Button
                             }
                             aCarregar = true
@@ -603,7 +623,10 @@ fun GlassAuthCard(
 
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        if (respText != null) {
+                                        if (resp.code == 423) {
+                                            vm.activateKaliLockFromBody(respText)
+                                            mensagemErro = "BLOQUEADO POR KALI // Registos suspensos."
+                                        } else if (respText != null) {
                                             val json = JSONObject(respText)
                                             if (json.optBoolean("sucesso", false)) {
                                                 val u = json.optJSONObject("utilizador")
@@ -636,26 +659,10 @@ fun GlassAuthCard(
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    vm.checkA51SecurityStatus()
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        // Fallback local se o servidor estiver offline durante uma demonstração
-                                        vm.saveUserData(
-                                            id = 99,
-                                            nome = nome.trim(),
-                                            email = email.trim(),
-                                            role = if (email.trim().equals("sanzgustavo2@gmail.com", true) ||
-                                                email.trim().equals("lucasw4y@gmail.com", true)
-                                            ) "admin" else "cliente",
-                                            pontos = 50,
-                                            verificada = true
-                                        )
-                                        vm.saveLoginSession(true)
-                                        Toast.makeText(
-                                            ctx,
-                                            "Conta ativada em modo local para ${nome.trim()}!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        onSuccess()
+                                        mensagemErro = "Servidor BinaOS inalcançável — registo bloqueado pelo Modo Rigoroso Kali A51."
                                     }
                                 }
                             }
@@ -683,7 +690,10 @@ fun GlassAuthCard(
 
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        if (respText != null) {
+                                        if (resp.code == 423) {
+                                            vm.activateKaliLockFromBody(respText)
+                                            mensagemErro = "BLOQUEADO POR KALI // Recuperação suspensa."
+                                        } else if (respText != null) {
                                             val json = JSONObject(respText)
                                             if (json.optBoolean("sucesso", false)) {
                                                 mensagemSucesso = json.optString(
@@ -694,13 +704,14 @@ fun GlassAuthCard(
                                                 mensagemErro = json.optString("mensagem", "Nao foi possivel enviar o e-mail.")
                                             }
                                         } else {
-                                            mensagemSucesso = "Pedido de recuperacao processado para ${email.trim()}."
+                                            mensagemErro = "Sem resposta do servidor BinaOS."
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    vm.checkA51SecurityStatus()
                                     withContext(Dispatchers.Main) {
                                         aCarregar = false
-                                        mensagemSucesso = "Link de redefinicao solicitado para ${email.trim()}."
+                                        mensagemErro = "BinaOS inacessível — pedido de recuperação bloqueado pelo Modo Rigoroso."
                                     }
                                 }
                             }
@@ -723,8 +734,8 @@ fun GlassAuthCard(
                 } else {
                     val btnLabel = when (activeTab) {
                         1 -> "Registar e Ativar Conta"
-                        2 -> "Enviar Link de Recuperacao"
-                        else -> "Entrar na Area de Cliente"
+                        2 -> "Enviar Link de Recuperação"
+                        else -> "Entrar na Área de Cliente"
                     }
                     Text(
                         text = btnLabel,
@@ -753,41 +764,10 @@ fun GlassAuthCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Voltar ao Inicio de Sessao",
+                        text = "Voltar ao Início de Sessão",
                         color = SecondaryMint,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
-                    )
-                }
-            }
-
-            if (activeTab == 0 && !showCloseButton) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        vm.saveUserData(
-                            id = 1,
-                            nome = "Gustavo Sanz (Admin)",
-                            email = "sanzgustavo2@gmail.com",
-                            role = "admin",
-                            pontos = 340,
-                            verificada = true
-                        )
-                        vm.saveLoginSession(true)
-                        Toast.makeText(ctx, "Sessao iniciada em Modo Demonstracao", Toast.LENGTH_SHORT).show()
-                        onSuccess()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.85f))
-                ) {
-                    Text(
-                        text = "Entrar em Modo Demonstracao (Offline)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
                     )
                 }
             }

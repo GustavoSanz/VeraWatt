@@ -16,8 +16,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -153,6 +155,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
         if (vm.loggedIn) {
             vm.checkServerStatus()
             vm.checkForUpdates()
+            vm.fetchMyContract()
         }
     }
 
@@ -170,18 +173,30 @@ fun VeraWattApp(vm: VeraWattViewModel) {
         } else if (!vm.hasCompletedOnboarding) {
             OnboardingScreen { vm.saveLoginSession(true, true) }
         } else {
-            val tabs = remember {
-                listOf(
-                    Icons.Default.ElectricBolt to "Live",
-                    Icons.Default.Analytics to "Graficos",
-                    Icons.Default.Eco to "Eco & IoT",
-                    Icons.Default.Receipt to "Faturas",
-                    Icons.Default.Calculate to "Simular",
-                    Icons.Default.Person to "Conta"
-                )
+            val showContractsTab = !vm.hasActiveEnergyContract
+            val tabs = remember(showContractsTab) {
+                buildList {
+                    add(Icons.Default.ElectricBolt to "Live")
+                    add(Icons.Default.Analytics to "Gráficos")
+                    add(Icons.Default.Hub to "Smart IoT")
+                    add(Icons.Default.Receipt to "Faturas")
+                    add(Icons.Default.Eco to "Eco & Metas")
+                    add(Icons.Default.Newspaper to "Notícias")
+                    if (showContractsTab) {
+                        add(Icons.Default.SwapHoriz to "Contratos")
+                    }
+                    add(Icons.Default.Calculate to "Simular")
+                    add(Icons.Default.Person to "Conta")
+                }
             }
             val pagerState = rememberPagerState(pageCount = { tabs.size })
             val coroutineScope = rememberCoroutineScope()
+
+            LaunchedEffect(tabs.size) {
+                if (pagerState.currentPage >= tabs.size) {
+                    pagerState.scrollToPage((tabs.size - 1).coerceAtLeast(0))
+                }
+            }
 
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
@@ -253,7 +268,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                             }
                                         }
                                         Text(
-                                            text = "Ecossistema Renovavel Inteligente",
+                                            text = "Gestão Energética & Transição Solar",
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                                         )
@@ -303,7 +318,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Modo Local Ativo (Sincronizacao Offline)",
+                                        "Modo Local Ativo (Sincronização Offline)",
                                         color = Color(0xFFFCA5A5),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp
@@ -314,149 +329,22 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                     }
                 },
                 bottomBar = {
-                    var showRegisterDialog by remember { mutableStateOf(false) }
-
-                    // Popup Nativo Glassmorphic (Abre diretamente na aba "Criar Conta" sem WebView quebrada!)
-                    if (showRegisterDialog) {
-                        VeraWattAuthPopupDialog(
-                            vm = vm,
-                            initialTab = 1,
-                            onDismiss = { showRegisterDialog = false }
-                        )
-                    }
-
-                    // Navbar Dinâmica Flutuante (Cápsula Glassmorphism com animação elástica da bolha)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(bottom = 14.dp, start = 10.dp, end = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(48.dp)),
-                            color = if (isDark) Color(0xFF0A1914).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (isDark) SecondaryMint.copy(alpha = 0.32f) else PrimaryGreen.copy(alpha = 0.25f)
-                            ),
-                            shadowElevation = 24.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                tabs.forEachIndexed { i, t ->
-                                    val isSelected = pagerState.currentPage == i
-                                    // Animação de "teimosia da bolha" com efeito elástico suave
-                                    val width by animateDpAsState(
-                                        targetValue = if (isSelected) 96.dp else 40.dp,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioLowBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        ),
-                                        label = "bubble_width"
-                                    )
-                                    val bubbleScale by animateFloatAsState(
-                                        targetValue = if (isSelected) 1.03f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessLow
-                                        ),
-                                        label = "bubble_scale"
-                                    )
-
-                                    Box(
-                                        modifier = Modifier
-                                            .height(42.dp)
-                                            .width(width)
-                                            .scale(bubbleScale)
-                                            .clip(RoundedCornerShape(24.dp))
-                                            .background(
-                                                if (isSelected) {
-                                                    Brush.horizontalGradient(
-                                                        colors = listOf(
-                                                            PrimaryGreen.copy(alpha = 0.28f),
-                                                            SecondaryMint.copy(alpha = 0.18f)
-                                                        )
-                                                    )
-                                                } else {
-                                                    Brush.horizontalGradient(
-                                                        colors = listOf(Color.Transparent, Color.Transparent)
-                                                    )
-                                                }
-                                            )
-                                            .clickable {
-                                                if (pagerState.currentPage != i) {
-                                                    coroutineScope.launch {
-                                                        if (abs(pagerState.currentPage - i) > 1) {
-                                                            pagerState.scrollToPage(i)
-                                                        } else {
-                                                            pagerState.animateScrollToPage(i)
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = t.first,
-                                                contentDescription = t.second,
-                                                modifier = Modifier.size(19.dp),
-                                                tint = if (isSelected) SecondaryMint
-                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                            )
-                                            AnimatedVisibility(
-                                                visible = isSelected,
-                                                enter = fadeIn(tween(180)) + expandHorizontally(tween(180)),
-                                                exit = fadeOut(tween(100)) + shrinkHorizontally(tween(100))
-                                            ) {
-                                                Row {
-                                                    Spacer(Modifier.width(5.dp))
-                                                    Text(
-                                                        text = t.second,
-                                                        color = if (isDark) SecondaryMint else PrimaryGreenDark,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
+                    VeraWattDynamicBottomDock(
+                        tabs = tabs,
+                        currentPage = pagerState.currentPage,
+                        isDark = isDark,
+                        onSelectTab = { index ->
+                            if (pagerState.currentPage != index) {
+                                coroutineScope.launch {
+                                    if (abs(pagerState.currentPage - index) > 1) {
+                                        pagerState.scrollToPage(index)
+                                    } else {
+                                        pagerState.animateScrollToPage(index)
                                     }
-                                }
-
-                                VerticalDivider(
-                                    modifier = Modifier
-                                        .height(24.dp)
-                                        .padding(horizontal = 3.dp),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-                                )
-
-                                // Botão para abrir o Popup Glassmorphic de Criar Conta / Trocar Conta
-                                IconButton(
-                                    onClick = { showRegisterDialog = true },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(PrimaryGreen.copy(alpha = 0.18f))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PersonAdd,
-                                        contentDescription = "Criar Conta / Aderir",
-                                        tint = SecondaryMint,
-                                        modifier = Modifier.size(19.dp)
-                                    )
                                 }
                             }
                         }
-                    }
+                    )
                 }
             ) { padding ->
                 // Fundo Dark Botanical Emerald com luz ambiente orgânica (igual ao site!)
@@ -512,7 +400,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
 
                     // Marca de água subtil animada
                     Crossfade(
-                        targetState = tabs[pagerState.currentPage].first,
+                        targetState = tabs.getOrNull(pagerState.currentPage)?.first ?: tabs.first().first,
                         animationSpec = tween(400),
                         modifier = Modifier.align(Alignment.Center),
                         label = "bg_watermark"
@@ -531,16 +419,21 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 0,
-                        key = { it },
+                        key = { tabs.getOrNull(it)?.second ?: it.toString() },
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
                         Box(Modifier.fillMaxSize()) {
-                            when (page) {
-                                0 -> RealtimeScreen(vm)
-                                1 -> AnalyticsScreen(vm)
-                                2 -> EcoFootprintScreen(vm)
-                                3 -> InvoicesScreen(vm)
-                                4 -> SimulatorScreen()
+                            when (tabs.getOrNull(page)?.second) {
+                                "Live" -> RealtimeScreen(vm)
+                                "Gráficos" -> AnalyticsScreen(vm)
+                                "Smart IoT" -> SmartThingsScreen(vm)
+                                "Faturas" -> InvoicesScreen(vm)
+                                "Eco & Metas" -> EcoFootprintScreen(vm)
+                                "Notícias" -> NewsScreen(vm)
+                                "Contratos" -> ContratosScreen(vm) {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                                }
+                                "Simular" -> SimulatorScreen(vm)
                                 else -> ProfileScreen(vm) {
                                     vm.saveLoginSession(false)
                                 }
@@ -575,7 +468,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Default.SystemUpdate,
-                                    contentDescription = "Atualizacao",
+                                    contentDescription = "Atualização",
                                     tint = SecondaryMint,
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -583,7 +476,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "Atualizacao Disponivel",
+                            text = "Atualização Disponível",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -609,7 +502,7 @@ fun VeraWattApp(vm: VeraWattViewModel) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = if (vm.updateMessage.isNotEmpty()) vm.updateMessage
-                            else "Existe uma nova versao disponivel da VeraWatt.",
+                            else "Existe uma nova versão disponível da VeraWatt.",
                             fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.8f),
                             textAlign = TextAlign.Center
@@ -656,6 +549,15 @@ fun VeraWattApp(vm: VeraWattViewModel) {
             }
         }
 
+        // Véu Escarlate da Damselette / Bloqueio Rigoroso Kali A51
+        AnimatedVisibility(
+            visible = vm.isShieldRestricted && !showSplash,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(260))
+        ) {
+            KaliA51SealOverlay(vm = vm)
+        }
+
         // Splash Screen Animada (Dark Botanical Emerald)
         val isSystemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         AnimatedVisibility(
@@ -664,6 +566,419 @@ fun VeraWattApp(vm: VeraWattViewModel) {
             exit = fadeOut(tween(400))
         ) {
             VeraWattSplashScreen(isDarkTheme = isSystemDark)
+        }
+    }
+}
+
+@Composable
+fun VeraWattDynamicBottomDock(
+    tabs: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>>,
+    currentPage: Int,
+    isDark: Boolean,
+    onSelectTab: (Int) -> Unit
+) {
+    // Índices das 4 abas principais fixas e das abas dinâmicas no Hub Expansível ("Mais")
+    val primaryIndices = remember { listOf(0, 1, 2, 3) }
+    val secondaryItems = remember(tabs) {
+        tabs.mapIndexedNotNull { idx, (icon, shortTitle) ->
+            if (idx < 4) null
+            else {
+                val fullTitle = when (shortTitle) {
+                    "Eco & Metas" -> "Pegada Eco & Metas"
+                    "Notícias" -> "Notícias & Radar"
+                    "Contratos" -> "Escolher Contrato"
+                    "Simular" -> "Simulador Solar"
+                    "Conta" -> "Definições & Conta"
+                    else -> shortTitle
+                }
+                Triple(idx, icon, fullTitle)
+            }
+        }
+    }
+    var moreExpanded by remember { mutableStateOf(false) }
+
+    // Fechar o menu "Mais" automaticamente se o utilizador deslizar (swipe) para uma aba principal
+    LaunchedEffect(currentPage) {
+        if (currentPage in primaryIndices) {
+            moreExpanded = false
+        }
+    }
+
+    val isSecondarySelected = currentPage >= 4
+    val activeSecondaryTab = tabs.getOrNull(currentPage)
+
+    // Fundo inferior com véu degradê para evitar que o texto dos cartões por baixo fique sobreposto à cápsula
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = if (isDark) {
+                        listOf(
+                            Color.Transparent,
+                            BackgroundDarkDeep.copy(alpha = 0.85f),
+                            BackgroundDarkDeep.copy(alpha = 0.99f)
+                        )
+                    } else {
+                        listOf(
+                            Color.Transparent,
+                            BackgroundLight.copy(alpha = 0.88f),
+                            BackgroundLight.copy(alpha = 0.99f)
+                        )
+                    }
+                )
+            )
+            .navigationBarsPadding()
+            .padding(top = 8.dp, bottom = 12.dp, start = 14.dp, end = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Gaveta Expansível em Vidro (Pop-up Dock de 2.º Nível quando clica em "Mais" / 5.º botão)
+        AnimatedVisibility(
+            visible = moreExpanded,
+            enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(220)) + scaleIn(initialScale = 0.94f),
+            exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(180)) + scaleOut(targetScale = 0.94f)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = if (isDark) Color(0xFF0C221B).copy(alpha = 0.97f) else Color.White.copy(alpha = 0.97f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(
+                    1.2.dp,
+                    if (isDark) SecondaryMint.copy(alpha = 0.42f) else PrimaryGreen.copy(alpha = 0.32f)
+                ),
+                shadowElevation = 24.dp
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "MAIS SECÇÕES VERAWATT",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.9.sp,
+                            color = SecondaryMint
+                        )
+                        Text(
+                            text = "Escolhe uma aba",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        secondaryItems.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { (tabIdx, icon, fullTitle) ->
+                                    val isThisSelected = currentPage == tabIdx
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                moreExpanded = false
+                                                onSelectTab(tabIdx)
+                                            },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isThisSelected) {
+                                            PrimaryGreen.copy(alpha = 0.28f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isThisSelected) SecondaryMint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(vertical = 11.dp, horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isThisSelected) SecondaryMint.copy(alpha = 0.22f)
+                                                        else PrimaryGreen.copy(alpha = 0.14f)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = fullTitle,
+                                                    tint = if (isThisSelected) SecondaryMint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = tabs[tabIdx].second,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isThisSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    color = if (isThisSelected) SecondaryMint else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = fullTitle,
+                                                    fontSize = 9.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Cápsula Principal da Barra Inferior (4 Abas Diretas + 1 Botão Inteligente "Mais" / Aba Ativa)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp)),
+            shape = RoundedCornerShape(30.dp),
+            color = if (isDark) Color(0xFF0B1E18).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f),
+            border = BorderStroke(
+                1.2.dp,
+                if (isDark) SecondaryMint.copy(alpha = 0.35f) else PrimaryGreen.copy(alpha = 0.28f)
+            ),
+            shadowElevation = 22.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                primaryIndices.forEach { i ->
+                    val t = tabs[i]
+                    val isSelected = currentPage == i && !moreExpanded
+                    val itemWeight by animateFloatAsState(
+                        targetValue = if (isSelected) 1.65f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "dock_weight_$i"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(itemWeight)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                if (isSelected) {
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            PrimaryGreen.copy(alpha = 0.32f),
+                                            SecondaryMint.copy(alpha = 0.20f)
+                                        )
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, Color.Transparent)
+                                    )
+                                }
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                moreExpanded = false
+                                onSelectTab(i)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = t.first,
+                                    contentDescription = t.second,
+                                    modifier = Modifier.size(if (isSelected) 20.dp else 19.dp),
+                                    tint = if (isSelected) {
+                                        if (isDark) SecondaryMint else PrimaryGreenDark
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                                    }
+                                )
+                                AnimatedVisibility(
+                                    visible = isSelected,
+                                    enter = fadeIn(tween(180)) + expandHorizontally(tween(180)),
+                                    exit = fadeOut(tween(100)) + shrinkHorizontally(tween(100))
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = t.second,
+                                            color = if (isDark) Color.White else PrimaryGreenDark,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(tween(200)) + scaleIn(tween(200)),
+                                exit = fadeOut(tween(100)) + scaleOut(tween(100))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .width(16.dp)
+                                        .height(2.5.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(SecondaryMint)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5.º Slot Inteligente: Mostra a aba secundária ativa (Notícias / Simular / Conta) ou o botão "Mais"
+                val isMoreHighlighted = isSecondarySelected || moreExpanded
+                val moreWeight by animateFloatAsState(
+                    targetValue = if (isMoreHighlighted) 1.75f else 1.05f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "dock_more_weight"
+                )
+                val moreIcon = when {
+                    moreExpanded -> Icons.Default.Close
+                    isSecondarySelected && activeSecondaryTab != null -> activeSecondaryTab.first
+                    else -> Icons.Default.Apps
+                }
+                val moreLabel = when {
+                    moreExpanded -> "Fechar"
+                    isSecondarySelected && activeSecondaryTab != null -> activeSecondaryTab.second
+                    else -> "Mais"
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(moreWeight)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            if (isMoreHighlighted) {
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        PrimaryGreen.copy(alpha = 0.34f),
+                                        SecondaryMint.copy(alpha = 0.22f)
+                                    )
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                    )
+                                )
+                            }
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            moreExpanded = !moreExpanded
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = moreIcon,
+                                contentDescription = moreLabel,
+                                modifier = Modifier.size(19.dp),
+                                tint = if (isMoreHighlighted) {
+                                    if (isDark) SecondaryMint else PrimaryGreenDark
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                }
+                            )
+                            AnimatedVisibility(
+                                visible = isMoreHighlighted,
+                                enter = fadeIn(tween(180)) + expandHorizontally(tween(180)),
+                                exit = fadeOut(tween(100)) + shrinkHorizontally(tween(100))
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = moreLabel,
+                                        color = if (isDark) Color.White else PrimaryGreenDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
+                                    )
+                                    if (!moreExpanded && isSecondarySelected) {
+                                        Spacer(Modifier.width(2.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                            contentDescription = "Abrir menu",
+                                            tint = SecondaryMint,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = isSecondarySelected && !moreExpanded,
+                            enter = fadeIn(tween(200)) + scaleIn(tween(200)),
+                            exit = fadeOut(tween(100)) + scaleOut(tween(100))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 3.dp)
+                                    .width(16.dp)
+                                    .height(2.5.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(SecondaryMint)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -849,7 +1164,7 @@ fun VeraWattSplashScreen(isDarkTheme: Boolean) {
         Spacer(Modifier.height(10.dp))
 
         Text(
-            text = "Energia Renovavel Inteligente",
+            text = "Energia Renovável Inteligente",
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = (if (isDarkTheme) Color.White else Color(0xFF0D221C)).copy(alpha = 0.78f),
@@ -905,7 +1220,7 @@ fun LockScreen(vm: VeraWattViewModel) {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    Toast.makeText(ctx, "Autenticacao falhou: $errString", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "Autenticação falhou: $errString", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -963,6 +1278,213 @@ fun LockScreen(vm: VeraWattViewModel) {
             Icon(Icons.Default.Fingerprint, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
             Text("Desbloquear", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun KaliA51SealOverlay(vm: VeraWattViewModel) {
+    val ctx = LocalContext.current
+    val pulseTransition = rememberInfiniteTransition(label = "kali_seal_pulse")
+    val haloScale by pulseTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "haloScale"
+    )
+    val crimson = Color(0xFFC81D4E)
+    val rose = Color(0xFFFF9EB5)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF3B081A), Color(0xFF14080E), Color(0xFF07060A))
+                )
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xFF180A12).copy(alpha = 0.95f),
+            border = BorderStroke(1.3.dp, crimson.copy(alpha = 0.65f)),
+            shadowElevation = 28.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "✦ III · PROTOCOLO DAMSELETTE ✦",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.4.sp,
+                    color = rose
+                )
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .scale(haloScale)
+                        .clip(CircleShape)
+                        .background(crimson.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF280B18),
+                        border = BorderStroke(1.5.dp, crimson),
+                        modifier = Modifier.size(72.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Bloqueado por Kali A51",
+                                tint = rose,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "BLOQUEADO POR KALI",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.2.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (vm.isKaliLocked) {
+                        "Véu Escarlate da Damselette · Santuário Selado"
+                    } else {
+                        "Modo Rigoroso · BinaOS Inalcançável"
+                    },
+                    fontSize = 13.sp,
+                    color = Color(0xFFB8AEB6),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(18.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = crimson.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, crimson.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "MOTIVO DO BLOQUEIO",
+                            fontSize = 10.sp,
+                            letterSpacing = 1.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = rose
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = vm.kaliLockReason.ifBlank { "Guardião Kali A51 bloqueou o acesso." },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Sentinela Kali A51",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                        Text(
+                            text = if (vm.isKaliOnline) "Ativo (Modo Rigoroso)" else "Offline / Alerta",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (vm.isKaliOnline) Color(0xFF5EEAD4) else rose
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                if (vm.isKaliLocked) {
+                    Button(
+                        onClick = {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vm.a51UnlockUrl)))
+                            } catch (_: Exception) {
+                                Toast.makeText(ctx, "Abre /a51-sec/unlock no Chrome do Nothing Phone.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = crimson),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, tint = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Desbloquear (Nothing Phone)",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                OutlinedButton(
+                    onClick = { vm.checkA51SecurityStatus() },
+                    enabled = !vm.isCheckingSecurity,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    if (vm.isCheckingSecurity) {
+                        CircularProgressIndicator(
+                            color = rose,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("A verificar BinaOS...", color = Color.White, fontSize = 13.sp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = rose, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Verificar Segurança Agora", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+            }
         }
     }
 }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.vera_watt"
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7-Beta"
+        versionCode = 31
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -24,6 +24,23 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        val releasePropsFile = file("${System.getProperty("user.home")}/.binaos/keystore/keystore.properties")
+        if (releasePropsFile.exists()) {
+            val ksMap = releasePropsFile.readLines().mapNotNull { line ->
+                val clean = line.trim()
+                val eq = clean.indexOf('=')
+                if (eq > 0 && !clean.startsWith("#")) clean.substring(0, eq).trim() to clean.substring(eq + 1).trim() else null
+            }.toMap()
+            val releaseKs = file(ksMap["storeFile"].orEmpty())
+            if (releaseKs.exists()) {
+                create("release") {
+                    storeFile = releaseKs
+                    storePassword = ksMap["storePassword"]
+                    keyAlias = ksMap["keyAlias"]
+                    keyPassword = ksMap["keyPassword"]
+                }
+            }
+        }
     }
 
     buildTypes {
@@ -31,7 +48,7 @@ android {
             signingConfig = signingConfigs.getByName("shared")
         }
         release {
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("shared")
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(

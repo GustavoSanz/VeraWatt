@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.vera_watt.ui.theme.*
 import com.vera_watt.viewmodel.VeraWattViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
     var alertsSolar by remember { mutableStateOf(true) }
     var showPaymentDialog by remember { mutableStateOf(false) }
     var showSupportModal by remember { mutableStateOf(false) }
+    var showContractsModal by remember { mutableStateOf(false) }
 
     val glassColor = if (isDark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.85f)
     val glassBorder = BorderStroke(
@@ -92,6 +94,28 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
         )
     }
 
+    if (showContractsModal) {
+        Dialog(
+            onDismissRequest = { showContractsModal = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    ContratosScreen(vm = vm, onContractAssociated = { showContractsModal = false })
+                    IconButton(
+                        onClick = { showContractsModal = false },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Fechar", tint = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -100,7 +124,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Definicoes da Conta",
+            text = "Definições da Conta",
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -208,7 +232,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (vm.contaVerificada) "Identidade Verificada" else "Verificacao Pendente (+50 pts)",
+                            text = if (vm.contaVerificada) "Identidade Verificada" else "Verificação Pendente (+50 pts)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (vm.contaVerificada) SecondaryMint else TertiaryWarm
@@ -236,7 +260,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
 
         // 2. Acesso Exclusivo Back-Office Administrador (Para Gustavo e Lucas)
         if (vm.isAdminUser) {
-            ProfileSection(title = "Administracao & Back-Office", glassColor = glassColor, glassBorder = glassBorder) {
+            ProfileSection(title = "Administração & Back-Office", glassColor = glassColor, glassBorder = glassBorder) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -277,6 +301,53 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
             }
         }
 
+        // 2.5 Contrato de Energia & Comercializadora (Mudar comercializadora ou associar NIF)
+        ProfileSection(title = "Contrato de Energia & NIF", glassColor = glassColor, glassBorder = glassBorder) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (vm.hasActiveEnergyContract) {
+                    Text(
+                        text = "${vm.contratoEmpresa} — ${vm.contratoTarifa}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = SecondaryMint
+                    )
+                    Text(
+                        text = "NIF ${vm.userNif} • ${vm.contratoPrecoKwh} EUR/kWh • " +
+                            if (vm.contratoEmFidelidade) "Fidelizado (${vm.contratoDiasRestantes} dias)" else "Sem fidelização",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    )
+                } else {
+                    Text(
+                        text = "Sem comercializadora associada à conta e NIF",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = TertiaryWarm
+                    )
+                    Text(
+                        text = "Compara tarifas semanais (ERSE/OMIE/Selectra) e associa o teu contrato.",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                    )
+                }
+                Button(
+                    onClick = { showContractsModal = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                ) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (vm.hasActiveEnergyContract) "Mudar de Comercializadora" else "Escolher Comercializadora",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
         // 3. Apoio ao Cliente & Tickets de Suporte (Com Resposta Automática por E-mail)
         ProfileSection(title = "Apoio ao Cliente & Suporte", glassColor = glassColor, glassBorder = glassBorder) {
             Row(
@@ -295,7 +366,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Gera um token VW-SUP e recebe confirmacao no e-mail",
+                            text = "Gera um token VW-SUP e recebe confirmação no e-mail",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
@@ -323,7 +394,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Token de Sincronizacao Multi-Marca",
+                            text = "Token de Sincronização Multi-Marca",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
@@ -349,7 +420,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
 
         // 5. Contrato & Pagamentos
         ProfileSection(title = "Contrato & Pagamentos", glassColor = glassColor, glassBorder = glassBorder) {
-            ProfileItemRow(icon = Icons.Default.ElectricBolt, label = "Potencia contratada", value = "6.9 kVA (Bi-Horaria)")
+            ProfileItemRow(icon = Icons.Default.ElectricBolt, label = "Potência contratada", value = "6.9 kVA (Bi-Horária)")
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 10.dp),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
@@ -363,8 +434,8 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                 Box(modifier = Modifier.weight(1f)) {
                     ProfileItemRow(
                         icon = Icons.Default.CreditCard,
-                        label = "Metodo de Pagamento",
-                        value = if (vm.paymentMethod.isEmpty()) "Configurar Cartao / MB WAY" else vm.paymentMethod
+                        label = "Método de Pagamento",
+                        value = if (vm.paymentMethod.isEmpty()) "Configurar Cartão / MB WAY" else vm.paymentMethod
                     )
                 }
                 IconButton(onClick = { showPaymentDialog = true }) {
@@ -374,16 +445,23 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
         }
 
         // 6. Segurança & Notificações por E-mail
-        ProfileSection(title = "Seguranca & Notificacoes E-mail", glassColor = glassColor, glassBorder = glassBorder) {
+        ProfileSection(title = "Segurança & Notificações E-mail", glassColor = glassColor, glassBorder = glassBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Icon(Icons.Default.Fingerprint, contentDescription = null, tint = SecondaryMint)
                     Spacer(Modifier.width(12.dp))
-                    Text("Desbloqueio por Biometria", fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Desbloqueio por Biometria",
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 Switch(
                     checked = vm.autoBiometric,
@@ -397,10 +475,17 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = SecondaryMint)
                     Spacer(Modifier.width(12.dp))
-                    Text("Notificar Fatura Mensal por E-mail", fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Notificar Fatura Mensal por E-mail",
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 Switch(
                     checked = alertsFaturas,
@@ -414,10 +499,17 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SecondaryMint)
                     Spacer(Modifier.width(12.dp))
-                    Text("Alertas de Pico Solar e Standby", fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Alertas de Pico Solar e Standby",
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 Switch(
                     checked = alertsSolar,
@@ -435,14 +527,18 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
         }
 
         // 7. Sistema & Versão
-        ProfileSection(title = "Sistema & Versao", glassColor = glassColor, glassBorder = glassBorder) {
+        ProfileSection(title = "Sistema & Versão", glassColor = glassColor, glassBorder = glassBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text("Versao da App", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Versão da App",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
                         "v${com.vera_watt.AppVersion.NAME} (Build ${com.vera_watt.AppVersion.CODE})",
                         fontSize = 12.sp,
@@ -453,10 +549,25 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SecondaryMint, strokeWidth = 2.dp)
                 } else {
                     TextButton(onClick = { vm.checkForUpdates(manual = true) }) {
-                        Text("Verificar Atualizacoes", color = SecondaryMint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Verificar Atualizações", color = SecondaryMint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+            )
+            ProfileItemRow(
+                icon = Icons.Default.Dns,
+                label = "Infraestrutura BinaOS",
+                value = "bina-server.taila8ef3d.ts.net"
+            )
+            Spacer(Modifier.height(8.dp))
+            ProfileItemRow(
+                icon = Icons.Default.Shield,
+                label = "Guardião Kali A51",
+                value = if (vm.isKaliOnline) "Sentinela Ativa · Modo Rigoroso" else "Sentinela em Aviso"
+            )
         }
 
         Button(
@@ -473,7 +584,7 @@ fun ProfileScreen(vm: VeraWattViewModel, onLogout: () -> Unit) {
         ) {
             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sair")
             Spacer(Modifier.width(8.dp))
-            Text("Terminar Sessao", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Terminar Sessão", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
 
         Spacer(Modifier.height(110.dp))
@@ -615,17 +726,21 @@ fun SupportTicketDialog(vm: VeraWattViewModel, onDismiss: () -> Unit) {
 
                                     withContext(Dispatchers.Main) {
                                         aEnviar = false
-                                        if (respStr != null) {
+                                        if (resp.code == 423) {
+                                            vm.activateKaliLockFromBody(respStr)
+                                            onDismiss()
+                                        } else if (resp.isSuccessful && respStr != null) {
                                             val json = JSONObject(respStr)
                                             tokenGerado = json.optString("token", "VW-SUP-261103-A8F2")
                                         } else {
-                                            tokenGerado = "VW-SUP-261103-A8F2"
+                                            Toast.makeText(ctx, "Erro do servidor ao criar ticket.", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    vm.checkA51SecurityStatus()
                                     withContext(Dispatchers.Main) {
                                         aEnviar = false
-                                        tokenGerado = "VW-SUP-261103-LOCAL"
+                                        Toast.makeText(ctx, "BinaOS inacessível no momento.", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
