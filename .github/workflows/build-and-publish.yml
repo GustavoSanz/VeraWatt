@@ -98,7 +98,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy to Stopp Store (When Secret Configured)
-        if: success() && secrets.STOPP_STORE_TOKEN != ''
+        if: success()
         env:
           STORE_TOKEN: ${{ secrets.STOPP_STORE_TOKEN }}
           VERSION_NAME: ${{ steps.extract_version.outputs.version_name }}
@@ -106,6 +106,10 @@ jobs:
           SIZE_MB: ${{ steps.verify_apk.outputs.size_mb }}
           CUSTOM_CHANGELOG: ${{ github.event.inputs.custom_changelog }}
         run: |
+          if [ -z "${STORE_TOKEN}" ]; then
+            echo "STOPP_STORE_TOKEN secret is not configured; skipping GitHub CI push to Stopp-Store."
+            exit 0
+          fi
           echo "Deploying Vera Watt v${VERSION_NAME} to Stopp-Store repository..."
           git clone https://x-access-token:${STORE_TOKEN}@github.com/GustavoSanz/Stopp-Store.git stopp-store-repo
           cd stopp-store-repo
