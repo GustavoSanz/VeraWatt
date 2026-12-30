@@ -1,5 +1,6 @@
 package com.vera_watt
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ class MainActivity : FragmentActivity() {
     private val vm: VeraWattViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setContent { 
             VeraWattTheme(darkTheme = vm.isDarkMode) { 
                 VeraWattApp(vm) 

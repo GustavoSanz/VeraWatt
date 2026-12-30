@@ -22,24 +22,23 @@ data class ApiResponse(
 )
 
 interface VeraWattApiService {
-    @GET("2º_Ano/VeraWatt/api/get_consumos.php")
+    @GET("verawatt/api/get_consumos.php")
     suspend fun getConsumos(
         @Query("user_id") userId: Int
     ): List<ConsumoDto>
 
-    @POST("2º_Ano/VeraWatt/api/save_consumo.php")
+    @POST("verawatt/api/save_consumo.php")
     suspend fun saveConsumo(
         @Body consumo: ConsumoDto
     ): ApiResponse
 }
 
 object RetrofitClient {
-    // Substitui pelo IP do Tailscale do teu colega (ex: "http://100.101.102.103/")
-    var tailscaleIp: String = "http://100.x.x.x/"
+    val serverBaseUrl: String = "https://bina-server.taila8ef3d.ts.net/"
 
     val api: VeraWattApiService by lazy {
         Retrofit.Builder()
-            .baseUrl(tailscaleIp)
+            .baseUrl(serverBaseUrl)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(VeraWattApiService::class.java)

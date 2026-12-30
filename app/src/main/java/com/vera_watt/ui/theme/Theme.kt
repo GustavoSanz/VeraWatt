@@ -3,6 +3,7 @@ package com.vera_watt.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 private val LightColorScheme = lightColorScheme(
@@ -41,7 +42,12 @@ fun VeraWattTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+        colorScheme = colorScheme
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onSurface
+        ) {
+            content()
+        }
+    }
 }

@@ -36,8 +36,12 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
     val bars = vm.bars()
     var selected by remember(vm.period) { mutableIntStateOf(-1) }
     val maxV = (bars.maxOf { maxOf(it.consumption, it.solar) } * k).coerceAtLeast(1f)
-    val selfSuff = bars.sumOf { minOf(it.solar, it.consumption).toDouble() } /
-            bars.sumOf { it.consumption.toDouble() } * 100.0
+    val consTotal = bars.sumOf { it.consumption.toDouble() }
+    val selfSuff = if (consTotal > 0.0) {
+        (bars.sumOf { minOf(it.solar, it.consumption).toDouble() } / consTotal) * 100.0
+    } else {
+        0.0
+    }
 
     val glassColor = if (isDark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.85f)
     val glassBorder = BorderStroke(
@@ -54,7 +58,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Analise Energetica",
+            text = "Análise Energética",
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -65,6 +69,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = glassColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = glassBorder,
             shape = glassShape
         ) {
@@ -101,14 +106,109 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("kWh", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "kWh",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Switch(
                         checked = vm.showCost,
                         onCheckedChange = { vm.showCost = it },
                         modifier = Modifier.padding(horizontal = 6.dp),
                         colors = SwitchDefaults.colors(checkedTrackColor = PrimaryGreen)
                     )
-                    Text("EUR", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "EUR",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        // Configurador de Painéis Solares APENAS na Primeira Vez do Utilizador
+        if (!vm.hasCompletedSolarSetup) {
+            var draftPanels by remember { mutableIntStateOf(vm.configuredPanels) }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = glassColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.2.dp, SecondaryMint.copy(alpha = 0.55f)),
+                shape = glassShape
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Configuração Inicial • Primeira Vez",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = SecondaryMint
+                        )
+                        Text(
+                            text = "$draftPanels Painéis (${"%.2f".format(draftPanels * 0.45f)} kWp)",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = "Quantos painéis solares (450 Wp) tens ou pretendes instalar na habitação para o cálculo dos 7 dias?",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0, 2, 4, 6, 8, 10).forEach { count ->
+                            val isSelected = draftPanels == count
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { draftPanels = count },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) PrimaryGreen else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) SecondaryMint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                )
+                            ) {
+                                Text(
+                                    text = "${count}p",
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                        .wrapContentWidth(Alignment.CenterHorizontally)
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { vm.completeFirstTimeSolarSetup(draftPanels) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)
+                    ) {
+                        Text(
+                            text = "Confirmar e Gerar Gráfico de 7 Dias",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
         }
@@ -117,6 +217,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = glassColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = glassBorder,
             shape = glassShape
         ) {
@@ -127,7 +228,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Consumo vs Producao Solar",
+                        text = "Consumo vs Produção Solar",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -143,7 +244,11 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                                     .background(CyanAccent, CircleShape)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Rede", fontSize = 11.sp)
+                            Text(
+                                "Rede",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -152,7 +257,11 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                                     .background(PrimaryGreen, CircleShape)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Solar", fontSize = 11.sp)
+                            Text(
+                                "Solar",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
@@ -222,7 +331,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Periodo: ${b.label}",
+                        text = "Período: ${b.label}",
                         fontWeight = FontWeight.Bold,
                         color = SecondaryMint
                     )
@@ -240,6 +349,7 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = glassColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = glassBorder,
             shape = glassShape
         ) {
@@ -250,9 +360,10 @@ fun AnalyticsScreen(vm: VeraWattViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Taxa de Autossuficiencia Solar",
+                        text = "Taxa de Autossuficiência Solar",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "%.0f%%".format(selfSuff),

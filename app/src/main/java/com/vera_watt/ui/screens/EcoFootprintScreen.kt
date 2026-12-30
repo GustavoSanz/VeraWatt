@@ -51,6 +51,7 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = glassColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = glassBorder,
                 shape = RoundedCornerShape(24.dp)
             ) {
@@ -89,7 +90,12 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
                                 fontWeight = FontWeight.ExtraBold,
                                 color = SecondaryMint
                             )
-                            Text("SCORE", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "SCORE",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
 
@@ -101,7 +107,7 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                text = "Guardiao Solar • Nivel $level",
+                                text = "Guardião Solar • Nível $level",
                                 color = SecondaryMint,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
@@ -116,13 +122,13 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Equivalente a %.1f arvores plantadas".format(vm.co2Avoided / 21.0),
+                            text = "Equivalente a %.1f árvores plantadas".format(vm.co2Avoided / 21.0),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Poupanca ativa: %.2f EUR/mes".format(vm.savedMonthly),
+                            text = "Poupança ativa: %.2f EUR/mês".format(vm.savedMonthly),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = SecondaryMint
@@ -132,116 +138,14 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
             }
         }
 
-        // 2. Hub Smart Things Multi-Marca (Fase 3 do Roadmap VeraWatt)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Smart Things Multi-Marca",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Controla dispositivos de varias marcas num so ecossistema",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    )
-                }
-                Surface(
-                    color = CyanAccent.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = "IoT Sync",
-                        color = CyanAccent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-
-        items(vm.smartDevices) { dev ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = glassColor,
-                border = if (dev.isOn) BorderStroke(1.dp, SecondaryMint.copy(alpha = 0.4f)) else glassBorder,
-                shape = glassShape
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (dev.isOn) PrimaryGreen.copy(alpha = 0.18f)
-                                    else Color.Gray.copy(alpha = 0.15f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Devices,
-                                contentDescription = null,
-                                tint = if (dev.isOn) SecondaryMint else Color.Gray,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = dev.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${dev.brand} • ${dev.room}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
-                            Text(
-                                text = if (dev.isOn) "Consumo ativo: ${dev.wattsUsage} W" else "Em Standby (0 W)",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (dev.isOn) SecondaryMint else Color.Gray
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = dev.isOn,
-                        onCheckedChange = { vm.toggleSmartDevice(dev.id) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = PrimaryGreen)
-                    )
-                }
-            }
-        }
-
-        // 3. Metas e Otimizações Sustentáveis
+        // 2. Metas e Otimizações Sustentáveis
         item {
             Text(
-                text = "Acoes de Otimizacao Eco",
+                text = "Ações de Otimização Eco",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 6.dp)
             )
         }
 
@@ -249,6 +153,7 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = glassColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = glassBorder,
                 shape = glassShape
             ) {
@@ -269,9 +174,55 @@ fun EcoFootprintScreen(vm: VeraWattViewModel) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "+${a.points} Eco-Pontos • Poupanca: %.2f EUR/mes".format(a.monthlySaving),
+                            text = "+${a.points} Eco-Pontos • Poupança: %.2f EUR/mês".format(a.monthlySaving),
                             fontSize = 11.sp,
                             color = SecondaryMint
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Resumo Rápido de Eficiência Smart Things
+        item {
+            val optimizedCount = vm.smartDevices.count { it.ecoOptimized }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = glassColor,
+                border = glassBorder,
+                shape = glassShape
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PrimaryGreen.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Hub,
+                            contentDescription = null,
+                            tint = SecondaryMint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Integração Smart Things Ativa",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "$optimizedCount de ${vm.smartDevices.size} equipamentos em modo de eficiência solar. Usa a aba Smart IoT na barra principal para controlar cores RGB, Smart TV e Clima.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                            lineHeight = 16.sp
                         )
                     }
                 }

@@ -55,9 +55,9 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
         Tariff.VAZIO -> PrimaryGreen
     }
     val tariffAdvice = when (vm.tariff) {
-        Tariff.PONTA -> "Hora de Ponta! Evita ligar maquinas pesadas."
-        Tariff.CHEIAS -> "Tarifa Normal. Aproveita a geracao solar direta."
-        Tariff.VAZIO -> "Energia Economica! Altura ideal para consumos."
+        Tariff.PONTA -> "Hora de Ponta! Evita ligar máquinas pesadas."
+        Tariff.CHEIAS -> "Tarifa Normal. Aproveita a geração solar direta."
+        Tariff.VAZIO -> "Energia Económica! Altura ideal para consumos."
     }
 
     Column(
@@ -72,6 +72,7 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = glassColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, tariffColor.copy(alpha = 0.45f)),
             shape = glassShape
         ) {
@@ -133,6 +134,7 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = glassColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = glassBorder,
             shape = glassShape
         ) {
@@ -171,7 +173,7 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "POTENCIA ATUAL",
+                            text = "POTÊNCIA ATUAL",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp,
@@ -217,7 +219,12 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (isInjecting) {
+                            text = if (vm.isLiveSyncedWithServer) {
+                                "Hoje: %.2f kWh  |  %.2f EUR  (${vm.liveSyncLabel})".format(
+                                    vm.todayKwhConsumed,
+                                    vm.todayCostEur
+                                )
+                            } else if (isInjecting) {
                                 "Excedente Solar: A injetar ${-net} W na rede"
                             } else {
                                 "Balanço Rede: A importar $net W da rede"
@@ -240,9 +247,9 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.WbSunny,
                 iconTint = SolarYellow,
-                label = "Producao Solar",
+                label = "Produção Solar",
                 value = "${vm.solarWatts} W",
-                sub = "Paineis Fotovoltaicos",
+                sub = vm.solarSourceLabel,
                 glassColor = glassColor,
                 glassBorder = glassBorder
             )
@@ -252,7 +259,7 @@ fun RealtimeScreen(vm: VeraWattViewModel) {
                 iconTint = CyanAccent,
                 label = "Consumo Casa",
                 value = "${vm.watts} W",
-                sub = "Leitura Instantanea",
+                sub = "Leitura Instantânea",
                 glassColor = glassColor,
                 glassBorder = glassBorder
             )
@@ -303,6 +310,7 @@ private fun MetricGlassCard(
     Surface(
         modifier = modifier,
         color = glassColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = glassBorder,
         shape = RoundedCornerShape(20.dp)
     ) {
