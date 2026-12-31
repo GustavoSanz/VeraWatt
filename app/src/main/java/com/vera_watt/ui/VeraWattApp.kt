@@ -1462,7 +1462,7 @@ fun KaliA51SealOverlay(vm: VeraWattViewModel) {
                     Spacer(Modifier.height(10.dp))
                 }
                 OutlinedButton(
-                    onClick = { vm.checkA51SecurityStatus() },
+                    onClick = { vm.checkA51SecurityStatus(manual = true) },
                     enabled = !vm.isCheckingSecurity,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),

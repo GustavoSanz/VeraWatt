@@ -20,4 +20,14 @@ class MainActivity : FragmentActivity() {
             } 
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        vm.setAppInForeground(true)
+    }
+
+    override fun onPause() {
+        vm.setAppInForeground(false)
+        super.onPause()
+    }
 }

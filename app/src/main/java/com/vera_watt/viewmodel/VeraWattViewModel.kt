@@ -30,13 +30,13 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     private val kaliContingencyUrl = "http://100.121.149.83:9002/api/status"
 
     private val shieldHttpClient = okhttp3.OkHttpClient.Builder()
-        .connectTimeout(3500, TimeUnit.MILLISECONDS)
-        .readTimeout(4500, TimeUnit.MILLISECONDS)
+        .connectTimeout(5500, TimeUnit.MILLISECONDS)
+        .readTimeout(7000, TimeUnit.MILLISECONDS)
         .build()
 
     private val kaliContingencyClient = okhttp3.OkHttpClient.Builder()
-        .connectTimeout(1400, TimeUnit.MILLISECONDS)
-        .readTimeout(1600, TimeUnit.MILLISECONDS)
+        .connectTimeout(2000, TimeUnit.MILLISECONDS)
+        .readTimeout(2500, TimeUnit.MILLISECONDS)
         .build()
 
     var loggedIn by mutableStateOf(prefs.getBoolean("is_logged_in", false))
@@ -74,6 +74,34 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     var kaliLockReason by mutableStateOf("A verificar integridade no BinaOS + Kali A51...")
     val isShieldRestricted: Boolean get() = isKaliLocked || isServerOfflineStrict
     var isAppLocked by mutableStateOf(loggedIn && autoBiometric)
+
+    @Volatile
+    private var isAppInForeground = true
+    @Volatile
+    private var lastForegroundResumeAtMs = System.currentTimeMillis()
+    @Volatile
+    private var securityCheckInFlight = false
+    @Volatile
+    private var consecutiveOfflineFailures = 0
+
+    fun setAppInForeground(inForeground: Boolean) {
+        val wasInBg = !isAppInForeground
+        isAppInForeground = inForeground
+        if (inForeground && wasInBg) {
+            lastForegroundResumeAtMs = System.currentTimeMillis()
+            // Evita sustos no exato instante em que a antena/socket do telemóvel está a acordar
+            if (isServerOfflineStrict && !isKaliLocked) {
+                isServerOfflineStrict = false
+                consecutiveOfflineFailures = 0
+            }
+            viewModelScope.launch {
+                delay(900)
+                if (isAppInForeground) {
+                    checkA51SecurityStatus(manual = false)
+                }
+            }
+        }
+    }
 
     var userId by mutableIntStateOf(prefs.getInt("user_id", 0))
     var userName by mutableStateOf(prefs.getString("user_name", "Utilizador") ?: "Utilizador")
@@ -282,23 +310,60 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun checkA51SecurityStatus() {
+    fun checkA51SecurityStatus(manual: Boolean = false) {
+        if (!manual && (!isAppInForeground || securityCheckInFlight)) {
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            securityCheckInFlight = true
             withContext(Dispatchers.Main) { isCheckingSecurity = true }
             try {
-                val req = okhttp3.Request.Builder()
-                    .url("$a51StatusUrl?t=${System.currentTimeMillis()}")
-                    .header("Cache-Control", "no-store")
-                    .build()
-                val resp = shieldHttpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                if (resp.isSuccessful && !body.isNullOrBlank()) {
-                    val json = JSONObject(body)
+                // Pequena margem se acabou de acordar de ecrã desligado/background para rede estabilizar
+                if (!manual) {
+                    val sinceResume = System.currentTimeMillis() - lastForegroundResumeAtMs
+                    if (sinceResume in 0..1400) {
+                        delay(1400 - sinceResume)
+                    }
+                    if (!isAppInForeground) return@launch
+                }
+
+                var resultCode = 0
+                var resultBody: String? = null
+                val maxAttempts = 2
+                for (attempt in 1..maxAttempts) {
+                    try {
+                        val req = okhttp3.Request.Builder()
+                            .url("$a51StatusUrl?t=${System.currentTimeMillis()}")
+                            .header("Cache-Control", "no-store")
+                            .build()
+                        val resp = shieldHttpClient.newCall(req).execute()
+                        resultCode = resp.code
+                        resultBody = resp.body?.string()
+                        if (resultCode == 423 || (resp.isSuccessful && !resultBody.isNullOrBlank())) {
+                            break
+                        }
+                    } catch (_: Exception) {
+                        resultCode = 0
+                        resultBody = null
+                    }
+                    if (attempt < maxAttempts) {
+                        delay(1200)
+                    }
+                }
+
+                if (resultCode == 423) {
+                    activateKaliLockFromBody(resultBody)
+                    return@launch
+                }
+
+                if (resultCode in 200..299 && !resultBody.isNullOrBlank()) {
+                    val json = JSONObject(resultBody)
                     val lk = json.optJSONObject("lockdown")
                     val locked = lk?.optBoolean("locked", false) ?: false
                     val reason = lk?.optString("reason", "Santuário selado pelo Kali A51")?.takeIf { it.isNotBlank() }
                         ?: "Santuário selado pelo Kali A51"
                     val kaliUp = json.optBoolean("online", false)
+                    consecutiveOfflineFailures = 0
                     withContext(Dispatchers.Main) {
                         isKaliOnline = kaliUp
                         isServerOfflineStrict = false
@@ -312,24 +377,69 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 } else {
-                    handleStrictOfflineState()
+                    handleStrictOfflineState(manual)
                 }
             } catch (_: Exception) {
-                handleStrictOfflineState()
+                handleStrictOfflineState(manual)
             } finally {
+                securityCheckInFlight = false
                 withContext(Dispatchers.Main) { isCheckingSecurity = false }
             }
         }
     }
 
-    private suspend fun handleStrictOfflineState() {
+    private suspend fun handleStrictOfflineState(manual: Boolean = false) {
+        if (!manual && !isAppInForeground) {
+            return
+        }
+
+        // 1. Verificar se o próprio BinaOS responde diretamente via api_version.php (evita falso offline se só o proxy /a51-sec oscilou)
+        var binaDirectReachable = false
+        try {
+            val vReq = okhttp3.Request.Builder().url("$baseServerUrl/api_version.php?t=${System.currentTimeMillis()}").build()
+            val vResp = shieldHttpClient.newCall(vReq).execute()
+            if (vResp.code == 423) {
+                val b = vResp.body?.string()
+                activateKaliLockFromBody(b)
+                return
+            }
+            binaDirectReachable = vResp.isSuccessful
+            vResp.close()
+        } catch (_: Exception) {}
+
+        if (binaDirectReachable) {
+            consecutiveOfflineFailures = 0
+            withContext(Dispatchers.Main) {
+                isServerOfflineStrict = false
+                isServerOffline = false
+            }
+            return
+        }
+
+        // 2. Consultar Sentinela Kali A51 para confirmar se o BinaOS caiu mesmo
         var kaliUp = false
+        var kaliConfirmsServerOffline = false
         try {
             val kReq = okhttp3.Request.Builder().url(kaliContingencyUrl).build()
             val kResp = kaliContingencyClient.newCall(kReq).execute()
+            val kBody = kResp.body?.string()
             kaliUp = kResp.isSuccessful
-            kResp.close()
+            if (kaliUp && !kBody.isNullOrBlank()) {
+                val kJson = JSONObject(kBody)
+                kaliConfirmsServerOffline = kJson.optBoolean("server_was_offline", false) ||
+                    (kJson.optInt("consecutive_misses", 0) >= 2)
+            }
         } catch (_: Exception) {}
+
+        consecutiveOfflineFailures++
+
+        // Só mostra o bloqueio rigoroso se:
+        // a) A Sentinela Kali confirmar explicitamente que o BinaOS caiu; OU
+        // b) Utilizador pediu verificação manual; OU
+        // c) 2 ciclos completos seguidos com retentativa confirmarem falha real em primeiro plano
+        if (!manual && !kaliConfirmsServerOffline && consecutiveOfflineFailures < 2) {
+            return
+        }
 
         val strictMsg = if (kaliUp) {
             "BinaOS está desligado ou inalcançável — Sentinela Kali A51 assumiu Modo Rigoroso e suspendeu a VeraWatt."
@@ -2278,8 +2388,10 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             while (true) {
                 delay(8000)
-                checkA51SecurityStatus()
-                syncTelemetryWithServer("tick")
+                if (isAppInForeground) {
+                    checkA51SecurityStatus()
+                    syncTelemetryWithServer("tick")
+                }
             }
         }
     }
