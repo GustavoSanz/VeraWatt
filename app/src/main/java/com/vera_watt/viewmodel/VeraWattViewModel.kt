@@ -126,7 +126,9 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         contratoKwh: String = "",
         contratoDia: String = "",
         contratoFidel: Int = 0,
-        contratoFim: String = ""
+        contratoFim: String = "",
+        numPaineis: Int = 0,
+        potenciaKva: Double = 4.60
     ) {
         val resolvedRole = if (
             email.equals("sanzgustavo2@gmail.com", ignoreCase = true) ||
@@ -164,6 +166,8 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         contratoPotenciaDia = contratoDia.trim()
         contratoFidelizacaoMeses = contratoFidel
         contratoDataFim = contratoFim.trim()
+        configuredPanels = numPaineis.coerceIn(0, 20)
+        contratoPotenciaKva = potenciaKva
 
         prefs.edit()
             .putInt("user_id", id)
@@ -181,12 +185,14 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
             .putString("contrato_potencia_dia", contratoPotenciaDia)
             .putInt("contrato_fidelizacao_meses", contratoFidelizacaoMeses)
             .putString("contrato_data_fim", contratoDataFim)
+            .putInt("configured_panels", configuredPanels)
             .apply()
         loadSavedDevicesFromLocalPrefs()
         fetchInvoices()
         syncTelemetryWithServer("tick")
         fetchMySolarProposals()
         fetchMyContract()
+        fetchEcoState()
     }
 
     fun clearUserData() {
@@ -417,8 +423,23 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     var showCost by mutableStateOf(false)
     var isNothingMode by mutableStateOf(false)
     var activeSmartScene by mutableStateOf("SolarEco")
-    var configuredPanels by mutableIntStateOf(prefs.getInt("configured_panels", 4))
+    var configuredPanels by mutableIntStateOf(prefs.getInt("configured_panels", 0))
+    var contratoPotenciaKva by mutableDoubleStateOf(prefs.getFloat("contrato_potencia_kva", 4.60f).toDouble())
     var hasCompletedSolarSetup by mutableStateOf(prefs.getBoolean("completed_solar_setup_v1", false))
+
+    val ecoRewards = mutableStateListOf<EcoReward>()
+    val ecoRedemptions = mutableStateListOf<EcoRedemption>()
+    val ecoPendingInvoices = mutableStateListOf<EcoPendingInvoice>()
+    var isLoadingEco by mutableStateOf(false)
+    var isRedeemingEco by mutableStateOf(false)
+
+    var aiContractRecommendation by mutableStateOf<AiContractRecommendation?>(null)
+    var isAskingAiContract by mutableStateOf(false)
+
+    private val aiOllamaClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(5000, TimeUnit.MILLISECONDS)
+        .readTimeout(35000, TimeUnit.MILLISECONDS)
+        .build()
 
     fun updateConfiguredPanels(count: Int) {
         val clamped = count.coerceIn(0, 16)
@@ -2253,6 +2274,7 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         syncTelemetryWithServer("tick")
         fetchMySolarProposals()
         fetchPartnerCatalog()
+        fetchEcoState()
         viewModelScope.launch {
             while (true) {
                 delay(8000)
@@ -2266,6 +2288,122 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
     val savedMonthly: Double get() = ecoActions.filter { it.done }.sumOf { it.monthlySaving }
     val co2Avoided: Double get() = 14.5 + ecoActions.filter { it.done }.sumOf { it.points } * 0.85
 
+    private fun applyEcoStateJson(obj: JSONObject) {
+        ecoPontos = obj.optInt("eco_pontos", ecoPontos)
+        prefs.edit().putInt("eco_pontos", ecoPontos).apply()
+
+        val acoesArr = obj.optJSONArray("acoes")
+        if (acoesArr != null) {
+            val novasAcoes = mutableListOf<EcoAction>()
+            for (i in 0 until acoesArr.length()) {
+                val a = acoesArr.getJSONObject(i)
+                novasAcoes.add(
+                    EcoAction(
+                        id = a.optInt("id", i + 1),
+                        title = a.optString("title", ""),
+                        points = a.optInt("points", 10),
+                        monthlySaving = a.optDouble("monthly_saving_eur", 0.0),
+                        done = a.optBoolean("done", false)
+                    )
+                )
+            }
+            if (novasAcoes.isNotEmpty()) {
+                ecoActions.clear()
+                ecoActions.addAll(novasAcoes)
+            }
+        }
+
+        val catArr = obj.optJSONArray("catalogo")
+        if (catArr != null) {
+            val listCat = mutableListOf<EcoReward>()
+            for (i in 0 until catArr.length()) {
+                val r = catArr.getJSONObject(i)
+                listCat.add(
+                    EcoReward(
+                        codigo = r.optString("codigo", ""),
+                        titulo = r.optString("titulo", ""),
+                        descricao = r.optString("descricao", ""),
+                        categoria = r.optString("categoria", ""),
+                        custoPontos = r.optInt("custo_pontos", 250),
+                        descontoPct = r.optDouble("desconto_pct", 0.0),
+                        descontoEur = r.optDouble("desconto_eur", 0.0)
+                    )
+                )
+            }
+            ecoRewards.clear()
+            ecoRewards.addAll(listCat)
+        }
+
+        val resArr = obj.optJSONArray("resgates")
+        if (resArr != null) {
+            val listRes = mutableListOf<EcoRedemption>()
+            for (i in 0 until resArr.length()) {
+                val r = resArr.getJSONObject(i)
+                listRes.add(
+                    EcoRedemption(
+                        idResgate = r.optInt("id_resgate", 0),
+                        codigoCupao = r.optString("codigo_cupao", ""),
+                        titulo = r.optString("titulo", ""),
+                        categoria = r.optString("categoria", ""),
+                        custoPontos = r.optInt("custo_pontos", 0),
+                        valorDescontoEur = r.optDouble("valor_desconto_eur", 0.0),
+                        estado = r.optString("estado", "ativo"),
+                        nota = r.optString("nota", ""),
+                        criadoEm = r.optString("criado_em", "")
+                    )
+                )
+            }
+            ecoRedemptions.clear()
+            ecoRedemptions.addAll(listRes)
+        }
+
+        val fatArr = obj.optJSONArray("faturas_pendentes")
+        if (fatArr != null) {
+            val listFat = mutableListOf<EcoPendingInvoice>()
+            for (i in 0 until fatArr.length()) {
+                val f = fatArr.getJSONObject(i)
+                listFat.add(
+                    EcoPendingInvoice(
+                        idFatura = f.optInt("id_fatura", 0),
+                        titulo = f.optString("titulo", ""),
+                        numeroDocumento = f.optString("numero_documento", ""),
+                        valorTotal = f.optDouble("valor_total", 0.0)
+                    )
+                )
+            }
+            ecoPendingInvoices.clear()
+            ecoPendingInvoices.addAll(listFat)
+        }
+    }
+
+    fun fetchEcoState() {
+        if (userId <= 0 || smartToken.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { isLoadingEco = true }
+            try {
+                val payload = JSONObject()
+                    .put("action", "estado")
+                    .put("smart_token", smartToken)
+                val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = okhttp3.Request.Builder()
+                    .url("$baseServerUrl/api_ecopontos.php")
+                    .post(body)
+                    .build()
+                val resp = telemetryHttpClient.newCall(req).execute()
+                val respStr = resp.body?.string()
+                if (resp.isSuccessful && !respStr.isNullOrBlank()) {
+                    val obj = JSONObject(respStr)
+                    if (obj.optBoolean("sucesso", false)) {
+                        withContext(Dispatchers.Main) { applyEcoStateJson(obj) }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                withContext(Dispatchers.Main) { isLoadingEco = false }
+            }
+        }
+    }
+
     fun toggleAction(id: Int) {
         val i = ecoActions.indexOfFirst { it.id == id }
         if (i >= 0) {
@@ -2273,6 +2411,75 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
             val pts = ecoActions[i].points
             ecoActions[i] = ecoActions[i].copy(done = updated)
             ecoPontos = (ecoPontos + if (updated) pts else -pts).coerceAtLeast(0)
+        }
+        if (userId <= 0 || smartToken.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val payload = JSONObject()
+                    .put("action", "toggle_acao")
+                    .put("smart_token", smartToken)
+                    .put("action_id", id)
+                val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = okhttp3.Request.Builder()
+                    .url("$baseServerUrl/api_ecopontos.php")
+                    .post(body)
+                    .build()
+                val resp = telemetryHttpClient.newCall(req).execute()
+                val respStr = resp.body?.string()
+                if (resp.isSuccessful && !respStr.isNullOrBlank()) {
+                    val obj = JSONObject(respStr)
+                    if (obj.optBoolean("sucesso", false)) {
+                        withContext(Dispatchers.Main) { applyEcoStateJson(obj) }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun redeemEcoReward(codigo: String, idFatura: Int?, onResult: (Boolean, String) -> Unit) {
+        if (userId <= 0 || smartToken.isBlank()) {
+            onResult(false, "Inicia sessão para resgatar Eco-Pontos.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { isRedeemingEco = true }
+            try {
+                val payload = JSONObject()
+                    .put("action", "resgatar")
+                    .put("smart_token", smartToken)
+                    .put("recompensa_codigo", codigo)
+                if (idFatura != null && idFatura > 0) {
+                    payload.put("id_fatura", idFatura)
+                }
+                val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = okhttp3.Request.Builder()
+                    .url("$baseServerUrl/api_ecopontos.php")
+                    .post(body)
+                    .build()
+                val resp = telemetryHttpClient.newCall(req).execute()
+                val respStr = resp.body?.string()
+                val obj = if (!respStr.isNullOrBlank()) JSONObject(respStr) else null
+                if (resp.isSuccessful && obj?.optBoolean("sucesso", false) == true) {
+                    val msgOk = obj.optString("mensagem", "Resgate efetuado!")
+                    withContext(Dispatchers.Main) {
+                        applyEcoStateJson(obj)
+                        isRedeemingEco = false
+                        onResult(true, msgOk)
+                    }
+                    fetchInvoices()
+                } else {
+                    val err = obj?.optString("erro", "Não foi possível resgatar pontos.") ?: "Erro HTTP ${resp.code}"
+                    withContext(Dispatchers.Main) {
+                        isRedeemingEco = false
+                        onResult(false, err)
+                    }
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    isRedeemingEco = false
+                    onResult(false, "Sem ligação ao servidor BinaOS.")
+                }
+            }
         }
     }
 
@@ -2564,6 +2771,12 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         contratoDataFim = fim
         contratoEmFidelidade = emFidel
         contratoDiasRestantes = diasFidel
+        if (!c.isNull("num_paineis")) {
+            configuredPanels = c.optInt("num_paineis", configuredPanels).coerceIn(0, 20)
+        }
+        if (!c.isNull("contrato_potencia_kva")) {
+            contratoPotenciaKva = c.optDouble("contrato_potencia_kva", 4.60)
+        }
 
         prefs.edit()
             .putString("user_nif", nifStr)
@@ -2576,6 +2789,8 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
             .putString("contrato_data_fim", fim)
             .putBoolean("contrato_em_fidelidade", emFidel)
             .putInt("contrato_dias_restantes", diasFidel)
+            .putInt("configured_panels", configuredPanels)
+            .putFloat("contrato_potencia_kva", contratoPotenciaKva.toFloat())
             .apply()
     }
 
@@ -2674,10 +2889,76 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun askOllamaContractRecommendation(
+        perfilCasa: String,
+        horarioConsumo: String,
+        prioridade: String,
+        numPaineis: Int,
+        potenciaKva: Double,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { isAskingAiContract = true }
+            try {
+                val payload = JSONObject()
+                    .put("action", "recomendar_ia")
+                    .put("perfil_casa", perfilCasa)
+                    .put("horario_consumo", horarioConsumo)
+                    .put("prioridade", prioridade)
+                    .put("num_paineis", numPaineis)
+                    .put("potencia_kva", potenciaKva)
+                if (smartToken.isNotBlank()) {
+                    payload.put("smart_token", smartToken)
+                }
+                val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = okhttp3.Request.Builder()
+                    .url("$baseServerUrl/api_contratos.php")
+                    .post(body)
+                    .build()
+                val resp = aiOllamaClient.newCall(req).execute()
+                val respStr = resp.body?.string()
+                val json = if (!respStr.isNullOrBlank()) JSONObject(respStr) else null
+                if (resp.isSuccessful && json?.optBoolean("sucesso", false) == true) {
+                    val r = json.optJSONObject("recomendacao")
+                    if (r != null) {
+                        val rec = AiContractRecommendation(
+                            codigoOferta = r.optString("codigo_oferta", ""),
+                            empresa = r.optString("empresa", ""),
+                            tarifa = r.optString("tarifa", ""),
+                            estimativaMensalEur = r.optDouble("estimativa_mensal_perfil_eur", 0.0),
+                            paineisRecomendados = r.optInt("paineis_recomendados", numPaineis),
+                            potenciaKvaSugerida = r.optDouble("potencia_kva_sugerida", potenciaKva),
+                            motivo = r.optString("motivo", ""),
+                            dicaExtra = r.optString("dica_extra", ""),
+                            fonteIa = r.optString("fonte_ia", "Ollama IA")
+                        )
+                        withContext(Dispatchers.Main) {
+                            aiContractRecommendation = rec
+                            isAskingAiContract = false
+                            onResult(true, "Recomendação pronta via ${rec.fonteIa}!")
+                        }
+                        return@launch
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    isAskingAiContract = false
+                    onResult(false, json?.optString("erro", "Não foi possível obter recomendação IA.") ?: "Erro IA")
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    isAskingAiContract = false
+                    onResult(false, "Sem ligação ao serviço IA Ollama.")
+                }
+            }
+        }
+    }
+
     fun chooseEnergyContract(
         codigoOferta: String,
         nifInput: String,
         confirmarTroca: Boolean,
+        numPaineis: Int = configuredPanels,
+        potenciaKva: Double = contratoPotenciaKva,
         onResult: (ok: Boolean, msg: String, needFidelityConfirm: Boolean) -> Unit
     ) {
         if (userId <= 0 || smartToken.isBlank()) {
@@ -2692,6 +2973,8 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                     .put("smart_token", smartToken)
                     .put("codigo_oferta", codigoOferta)
                     .put("nif", nifInput)
+                    .put("num_paineis", numPaineis)
+                    .put("potencia_kva", potenciaKva)
                     .put("confirmar_troca", if (confirmarTroca) 1 else 0)
                 val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
                 val req = okhttp3.Request.Builder()
@@ -2715,6 +2998,8 @@ class VeraWattViewModel(application: Application) : AndroidViewModel(application
                         isSavingContract = false
                         onResult(true, okMsg, false)
                     }
+                    fetchEcoState()
+                    syncTelemetryWithServer("tick")
                 } else {
                     val err = json?.optString("erro", "Erro ao associar contrato.") ?: "Erro HTTP ${resp.code}"
                     withContext(Dispatchers.Main) {

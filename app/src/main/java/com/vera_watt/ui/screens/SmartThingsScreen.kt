@@ -1435,36 +1435,6 @@ private fun SmartDeviceInteractiveCard(
                                 modifier = Modifier.size(12.dp)
                             )
                         }
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { vm.toggleSaveDevice(dev.id) },
-                            shape = RoundedCornerShape(50),
-                            color = if (dev.isSaved) SecondaryMint.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (dev.isSaved) SecondaryMint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (dev.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = if (dev.isSaved) "Guardado" else "Guardar",
-                                    tint = if (dev.isSaved) SecondaryMint else Color.White.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = if (dev.isSaved) "Guardado" else "Guardar",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (dev.isSaved) SecondaryMint else Color.White.copy(alpha = 0.72f)
-                                )
-                            }
-                        }
                     }
                 }
             }

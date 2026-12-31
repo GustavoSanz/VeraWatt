@@ -38,6 +38,13 @@ fun ContratosScreen(
     var pendingFidelityConfirmOffer by remember { mutableStateOf<EnergyOffer?>(null) }
     var pendingFidelityMsg by remember { mutableStateOf("") }
 
+    // Questionário + Painéis & Potência (movido da configuração inicial para o Contrato de Energia)
+    var qPerfil by remember { mutableStateOf("3_4_pessoas") }
+    var qHorario by remember { mutableStateOf("todo_dia") }
+    var qPrioridade by remember { mutableStateOf("economizar") }
+    var selectedPanels by remember(vm.configuredPanels) { mutableIntStateOf(vm.configuredPanels) }
+    var selectedKva by remember(vm.contratoPotenciaKva) { mutableDoubleStateOf(vm.contratoPotenciaKva) }
+
     LaunchedEffect(vm.userId, vm.smartToken) {
         if (vm.energyOffers.isEmpty()) {
             vm.fetchEnergyOffers(false)
@@ -82,7 +89,7 @@ fun ContratosScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Preços reais renovados semanalmente (ERSE Oficial, OMIE PT e Selectra).",
+                    text = "Preços reais semanais (ERSE, OMIE PT e Selectra) + Assistente IA Ollama.",
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
@@ -133,6 +140,226 @@ fun ContratosScreen(
             }
         }
 
+        // Assistente IA Ollama + Configuração de Painéis Solares & Potência do Contrato
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = glassColor,
+            border = BorderStroke(1.2.dp, CyanAccent.copy(alpha = 0.42f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Assistente IA • Plano & Painéis",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = CyanAccent.copy(alpha = 0.16f)) {
+                        Text(
+                            text = "Ollama IA",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CyanAccent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "1. Perfil da habitação & consumo:",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SecondaryMint
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "1_2_pessoas" to "1-2 Pess.",
+                        "3_4_pessoas" to "3-4 Pess.",
+                        "5_ou_ve" to "5+ / VE"
+                    ).forEach { (k, lbl) ->
+                        FilterChip(
+                            selected = qPerfil == k,
+                            onClick = { qPerfil = k },
+                            label = { Text(lbl, fontSize = 10.5.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "2. Quando consomes mais eletricidade?",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SecondaryMint
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "todo_dia" to "Todo o Dia",
+                        "dia_solar" to "De Dia",
+                        "noite_fim_semana" to "Noite/FDS"
+                    ).forEach { (k, lbl) ->
+                        FilterChip(
+                            selected = qHorario == k,
+                            onClick = { qHorario = k },
+                            label = { Text(lbl, fontSize = 10.5.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "3. Prioridade principal:",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SecondaryMint
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "economizar" to "+ Barato",
+                        "verde" to "100% Verde",
+                        "sem_fidelizacao" to "S/ Fidel."
+                    ).forEach { (k, lbl) ->
+                        FilterChip(
+                            selected = qPrioridade == k,
+                            onClick = { qPrioridade = k },
+                            label = { Text(lbl, fontSize = 10.5.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "4. Painéis solares no contrato (${selectedPanels} painéis • ${"%.2f".format(selectedPanels * 0.45)} kWp):",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SecondaryMint
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(0, 2, 4, 6, 8, 10).forEach { count ->
+                        FilterChip(
+                            selected = selectedPanels == count,
+                            onClick = { selectedPanels = count },
+                            label = { Text("${count}p", fontSize = 10.5.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "5. Potência contratada (${"%.2f".format(selectedKva)} kVA):",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SecondaryMint
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(3.45, 4.60, 6.90, 10.35).forEach { kvaVal ->
+                        FilterChip(
+                            selected = kotlin.math.abs(selectedKva - kvaVal) < 0.1,
+                            onClick = { selectedKva = kvaVal },
+                            label = { Text("%.2f".format(kvaVal), fontSize = 10.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        vm.askOllamaContractRecommendation(
+                            perfilCasa = qPerfil,
+                            horarioConsumo = qHorario,
+                            prioridade = qPrioridade,
+                            numPaineis = selectedPanels,
+                            potenciaKva = selectedKva
+                        ) { _, msg ->
+                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !vm.isAskingAiContract,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                ) {
+                    if (vm.isAskingAiContract) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text("A consultar IA Ollama...", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Recomendar Melhor Plano com IA (Ollama)", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                vm.aiContractRecommendation?.let { rec ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = PrimaryGreen.copy(alpha = 0.18f),
+                        border = BorderStroke(1.2.dp, SecondaryMint),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${rec.empresa} — ${rec.tarifa}",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                    color = SecondaryMint,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = rec.fonteIa,
+                                    fontSize = 9.5.sp,
+                                    color = CyanAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = rec.motivo,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 16.sp
+                            )
+                            if (rec.dicaExtra.isNotBlank()) {
+                                Text(
+                                    text = "Dica: ${rec.dicaExtra}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFFDE68A),
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    selectedPanels = rec.paineisRecomendados
+                                    selectedKva = rec.potenciaKvaSugerida
+                                    Toast.makeText(ctx, "Aplicado: ${rec.paineisRecomendados} painéis • ${rec.potenciaKvaSugerida} kVA", Toast.LENGTH_SHORT).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Aplicar sugestão (${rec.paineisRecomendados} painéis • ${"%.2f".format(rec.potenciaKvaSugerida)} kVA)",
+                                    fontSize = 11.sp,
+                                    color = CyanAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Estado do contrato atual do utilizador
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -152,8 +379,8 @@ fun ContratosScreen(
                         color = SecondaryMint
                     )
                     Text(
-                        text = "${vm.contratoEmpresa} — ${vm.contratoTarifa}",
-                        fontSize = 14.5.sp,
+                        text = "${vm.contratoEmpresa} — ${vm.contratoTarifa} (${vm.configuredPanels} painéis)",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -172,7 +399,7 @@ fun ContratosScreen(
                         color = Color(0xFFFBBF24)
                     )
                     Text(
-                        text = "Escolhe uma comercializadora e associa o teu NIF abaixo. Esta aba oculta-se da navegação principal após associares (e podes mudar depois em Conta).",
+                        text = "Escolhe uma comercializadora e associa o teu NIF abaixo (com os painéis e kVA escolhidos acima). Esta aba oculta-se da navegação principal após associares.",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         lineHeight = 16.sp
@@ -219,10 +446,16 @@ fun ContratosScreen(
             val isAtiva = vm.hasActiveEnergyContract &&
                 vm.contratoEmpresa.equals(offer.empresa, ignoreCase = true) &&
                 vm.contratoTarifa.equals(offer.tarifa, ignoreCase = true)
+            val isAiPick = vm.aiContractRecommendation?.codigoOferta == offer.codigoOferta
+
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = if (isAtiva) PrimaryGreen.copy(alpha = 0.16f) else glassColor,
-                border = if (isAtiva) BorderStroke(1.5.dp, SecondaryMint) else glassBorder,
+                color = if (isAtiva) PrimaryGreen.copy(alpha = 0.16f) else if (isAiPick) CyanAccent.copy(alpha = 0.08f) else glassColor,
+                border = when {
+                    isAtiva -> BorderStroke(1.5.dp, SecondaryMint)
+                    isAiPick -> BorderStroke(1.6.dp, CyanAccent)
+                    else -> glassBorder
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -231,17 +464,30 @@ fun ContratosScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = CyanAccent.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = offer.tipoTarifa,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CyanAccent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (isAiPick) {
+                                Surface(shape = RoundedCornerShape(50), color = CyanAccent.copy(alpha = 0.25f)) {
+                                    Text(
+                                        text = "IA RECOMENDA",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = CyanAccent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = CyanAccent.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = offer.tipoTarifa,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CyanAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                         Surface(
                             shape = RoundedCornerShape(50),
@@ -323,7 +569,9 @@ fun ContratosScreen(
                                 vm.chooseEnergyContract(
                                     codigoOferta = offer.codigoOferta,
                                     nifInput = cleanNif,
-                                    confirmarTroca = false
+                                    confirmarTroca = false,
+                                    numPaineis = selectedPanels,
+                                    potenciaKva = selectedKva
                                 ) { ok, msg, needFidelConfirm ->
                                     if (needFidelConfirm) {
                                         pendingFidelityConfirmOffer = offer
@@ -345,7 +593,7 @@ fun ContratosScreen(
                                 text = when {
                                     isAtiva -> "Contrato Ativo"
                                     vm.hasActiveEnergyContract -> "Mudar para Esta"
-                                    else -> "Associar ao Meu NIF"
+                                    else -> "Associar (${selectedPanels}p)"
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -372,7 +620,13 @@ fun ContratosScreen(
                 Button(
                     onClick = {
                         pendingFidelityConfirmOffer = null
-                        vm.chooseEnergyContract(offer.codigoOferta, nifInput.trim(), confirmarTroca = true) { ok, msg, _ ->
+                        vm.chooseEnergyContract(
+                            codigoOferta = offer.codigoOferta,
+                            nifInput = nifInput.trim(),
+                            confirmarTroca = true,
+                            numPaineis = selectedPanels,
+                            potenciaKva = selectedKva
+                        ) { ok, msg, _ ->
                             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                             if (ok) onContractAssociated?.invoke()
                         }

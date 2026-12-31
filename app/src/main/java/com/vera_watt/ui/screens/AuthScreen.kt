@@ -553,6 +553,8 @@ fun GlassAuthCard(
                                                 val cDia = u?.optString("contrato_potencia_dia", "") ?: ""
                                                 val cFidel = u?.optInt("contrato_fidelizacao_meses", 0) ?: 0
                                                 val cFim = u?.optString("contrato_data_fim", "") ?: ""
+                                                val nPain = u?.optInt("num_paineis", 0) ?: 0
+                                                val pKva = u?.optDouble("potencia_kva", 4.60) ?: 4.60
 
                                                 vm.saveUserData(
                                                     id = id,
@@ -569,7 +571,9 @@ fun GlassAuthCard(
                                                     contratoKwh = cKwh,
                                                     contratoDia = cDia,
                                                     contratoFidel = cFidel,
-                                                    contratoFim = cFim
+                                                    contratoFim = cFim,
+                                                    numPaineis = nPain,
+                                                    potenciaKva = pKva
                                                 )
                                                 vm.saveLoginSession(true)
                                                 Toast.makeText(ctx, "Bem-vindo, $nomeUser!", Toast.LENGTH_SHORT).show()

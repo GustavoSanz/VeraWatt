@@ -146,3 +146,44 @@ data class EnergyOffer(
     val fonteOrigem: String,
     val atualizadoEm: String
 )
+
+data class EcoReward(
+    val codigo: String,
+    val titulo: String,
+    val descricao: String,
+    val categoria: String,
+    val custoPontos: Int,
+    val descontoPct: Double,
+    val descontoEur: Double
+)
+
+data class EcoRedemption(
+    val idResgate: Int,
+    val codigoCupao: String,
+    val titulo: String,
+    val categoria: String,
+    val custoPontos: Int,
+    val valorDescontoEur: Double,
+    val estado: String,
+    val nota: String,
+    val criadoEm: String
+)
+
+data class EcoPendingInvoice(
+    val idFatura: Int,
+    val titulo: String,
+    val numeroDocumento: String,
+    val valorTotal: Double
+)
+
+data class AiContractRecommendation(
+    val codigoOferta: String,
+    val empresa: String,
+    val tarifa: String,
+    val estimativaMensalEur: Double,
+    val paineisRecomendados: Int,
+    val potenciaKvaSugerida: Double,
+    val motivo: String,
+    val dicaExtra: String,
+    val fonteIa: String
+)
